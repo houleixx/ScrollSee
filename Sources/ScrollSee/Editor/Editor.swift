@@ -11,6 +11,15 @@ private enum Tool: String, CaseIterable {
     case crop = "裁剪"
     case hide = "遮挡"
     case outline = "标注"
+
+    var symbol: String {
+        switch self {
+        case .clean: "wand.and.stars"
+        case .crop: "crop"
+        case .hide: "rectangle.fill"
+        case .outline: "pencil.tip"
+        }
+    }
 }
 
 struct Editor: View {
@@ -47,6 +56,10 @@ struct Editor: View {
                     Button("重试") { Task { await render() } }
                 } else if let result {
                     preview(result)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(Color.page)
                     if skipped > 0 {
                         Text("有 \(skipped) 帧未匹配，请检查首尾及接缝。").font(.caption).foregroundStyle(.orange)
                     }
@@ -62,21 +75,23 @@ struct Editor: View {
                         Spacer()
                         Button("保存", systemImage: "square.and.arrow.down") {
                             Task { await save(result) }
-                        }.buttonStyle(.borderedProminent)
+                        }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
                     }.padding(.horizontal, 22)
                 }
             }
-            .navigationTitle("长截图").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("长图预览").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { confirm = true }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("适宽") { zoom = 1 }
+                    Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
+                        .labelStyle(.iconOnly)
                 }
             }
         }
-        .tint(.teal)
+        .tint(.lagoon)
         .task(id: cleanup) { await render() }
         .confirmationDialog("关闭后清除本次临时素材和编辑，已保存的图片不受影响。", isPresented: $confirm, titleVisibility: .visible) {
             Button("关闭并清除", role: .destructive) { dismiss() }
@@ -173,9 +188,22 @@ struct Editor: View {
                     Button("重做") { if let m = redo.popLast() { marks.append(m) } }.disabled(redo.isEmpty)
                 }
             }
-            Picker("工具", selection: $tool) {
-                ForEach(Tool.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
-            }.pickerStyle(.segmented)
+            HStack(spacing: 6) {
+                ForEach(Tool.allCases, id: \.self) { item in
+                    Button {
+                        tool = item
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: item.symbol).font(.title3).frame(height: 24)
+                            Text(item.rawValue).font(.caption.weight(.medium))
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
+                        .background(
+                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14))
+                    }.accessibilityAddTraits(tool == item ? .isSelected : [])
+                }
+            }
         }.padding(.horizontal, 20)
     }
 

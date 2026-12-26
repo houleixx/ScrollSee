@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0699EAD5AE99BCB6DC2E47FC /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD28BD2B8C0D82BFDB00082 /* Brand.swift */; };
+		202F3E0AC57461B467D041A9 /* CaptureCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459315E3D57F374AB85FAD71 /* CaptureCard.swift */; };
 		348EBB9E7350B96FB616DF81 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E543EE4E9389E83CDC82C3 /* Inbox.swift */; };
 		412517961EDE66BF986CEAA8 /* Stitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408AA7258C9E198FBE9D1060 /* Stitcher.swift */; };
 		4405F2B22495F453DABD8D5F /* Movie.swift in Sources */ = {isa = PBXBuildFile; fileRef = C146F8F673A074015694BA5C /* Movie.swift */; };
@@ -20,6 +22,7 @@
 		B91EB78ACDB36D6BFFE83788 /* Broadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 353ECA7FE1A16DCB250E1917 /* Broadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F028983ADE8FD7E919D98BD5 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B152AA88FA2A2C2B1E54AC5 /* Home.swift */; };
 		F250309A3A6C9050AA5DD7D5 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E543EE4E9389E83CDC82C3 /* Inbox.swift */; };
+		F7BE98A6392817930F75C9CE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 722E90A33B642E9142E3014D /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -50,6 +53,9 @@
 		2D3891B00E3DAA031AEF872D /* CapturePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePicker.swift; sourceTree = "<group>"; };
 		353ECA7FE1A16DCB250E1917 /* Broadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Broadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		408AA7258C9E198FBE9D1060 /* Stitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stitcher.swift; sourceTree = "<group>"; };
+		459315E3D57F374AB85FAD71 /* CaptureCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureCard.swift; sourceTree = "<group>"; };
+		6CD28BD2B8C0D82BFDB00082 /* Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand.swift; sourceTree = "<group>"; };
+		722E90A33B642E9142E3014D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8027F327FB25FF1C6D0A914A /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
 		8B152AA88FA2A2C2B1E54AC5 /* Home.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Home.swift; sourceTree = "<group>"; };
 		A7CB6670947D5EDFAB2281F0 /* ScrollSee.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ScrollSee.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -66,6 +72,7 @@
 		2B638BA7E6C8A5C3B5B94C36 /* Home */ = {
 			isa = PBXGroup;
 			children = (
+				459315E3D57F374AB85FAD71 /* CaptureCard.swift */,
 				2D3891B00E3DAA031AEF872D /* CapturePicker.swift */,
 				8B152AA88FA2A2C2B1E54AC5 /* Home.swift */,
 				C146F8F673A074015694BA5C /* Movie.swift */,
@@ -125,6 +132,8 @@
 		BD51BBC2BB6A8A3CE6D17133 /* ScrollSee */ = {
 			isa = PBXGroup;
 			children = (
+				722E90A33B642E9142E3014D /* Assets.xcassets */,
+				6CD28BD2B8C0D82BFDB00082 /* Brand.swift */,
 				B9AF70212136777690BC0AAE /* ScrollSeeApp.swift */,
 				8B48B74F378616F95958DE31 /* Editor */,
 				2B638BA7E6C8A5C3B5B94C36 /* Home */,
@@ -167,6 +176,7 @@
 			buildConfigurationList = 797CBD54E21718D32BFBB33E /* Build configuration list for PBXNativeTarget "ScrollSee" */;
 			buildPhases = (
 				DC20F3160BE5C428AAC4ED92 /* Sources */,
+				DFCCF78A4D6311EE3DFD50FC /* Resources */,
 				9D1E951402801421906EF29B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -212,6 +222,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		DFCCF78A4D6311EE3DFD50FC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7BE98A6392817930F75C9CE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		7D391F7272EA90CD43ECB1DB /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -226,6 +247,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0699EAD5AE99BCB6DC2E47FC /* Brand.swift in Sources */,
+				202F3E0AC57461B467D041A9 /* CaptureCard.swift in Sources */,
 				A6C7AE3054940459A7BE1F71 /* CapturePicker.swift in Sources */,
 				4C94D65A95FF99973304799D /* Editor.swift in Sources */,
 				9655E95D78961AB58B7121ED /* Frame.swift in Sources */,

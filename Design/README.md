@@ -17,12 +17,13 @@ flowchart TD
     G --> K[确认关闭并清除临时素材]
 ```
 
-## 模拟器截图
+## 设计预览
 
-iPhone 17，iOS 26.3，浅色模式。编辑页使用合成的中文测试画面。右侧滚动条仍有残留，可用于后续对比。
+打开 [index.html](index.html) 切换浅色与深色主题，或查看 [图标尺寸表与 SVG 母版](AppIcon/README.md)。配色和图形源文件在 SwiftUI 的 Brand.swift 与 CaptureCard.swift 中。
 
-| 首页 | 长图预览 |
-| --- | --- |
-| <img src="Screenshots/Home.png" width="285" alt="首页录制与导入入口"> | <img src="Screenshots/Editor.png" width="285" alt="长图编辑和消除选项"> |
+| 模式 | 首页 | 编辑器 |
+| --- | --- | --- |
+| 浅色 | <img src="Screenshots/Home.png" width="260" alt="浅色首页"> | <img src="Screenshots/Editor.png" width="260" alt="浅色长图预览"> |
+| 深色 | <img src="Screenshots/HomeDark.png" width="260" alt="深色首页"> | <img src="Screenshots/EditorDark.png" width="260" alt="深色长图预览"> |
 
-后续可编辑设计稿按功能放在 Design 下，例如 Home 或 Editor。设计稿附上版本、交互说明和 Figma 链接，导出的对照图放在 Screenshots。随应用发布的图标和图片应放在应用资源目录中。
+截图来自 iPhone 17 模拟器，iOS 26.3。编辑器使用合成中文测试画面，顶部仍可见滚动条残留。

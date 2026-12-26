@@ -19,31 +19,34 @@ struct Home: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label("滚动截图", systemImage: "rectangle.portrait.on.rectangle.portrait")
-                                .font(.title2.bold())
-                            Text("轻点右侧录制按钮，切换到目标页面后，缓慢向上滑动。")
-                                .font(.subheadline).foregroundStyle(.white.opacity(0.88))
-                        }
+                        Text("ScrollSee").font(.system(.largeTitle, design: .rounded, weight: .bold))
                         Spacer()
-                        CapturePicker().frame(width: 64, height: 64).clipShape(Circle())
+                        if !notified {
+                            Button {
+                                Task {
+                                    notified =
+                                        (try? await UNUserNotificationCenter.current()
+                                            .requestAuthorization(options: [.alert])) == true
+                                    if !notified { error = "请在系统设置中允许 ScrollSee 通知，或直接返回应用查看。" }
+                                }
+                            } label: {
+                                Image(systemName: "bell.badge").font(.title3)
+                                    .frame(width: 44, height: 44).background(.background, in: Circle())
+                            }.accessibilityLabel("开启完成通知")
+                        }
                     }
-                    .padding(24).foregroundStyle(.white)
-                    .background(
-                        LinearGradient(
-                            colors: [Color(red: 0.08, green: 0.21, blue: 0.29), .teal],
-                            startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 26))
+                    CaptureCard()
+                    Text("从相册导入").font(.headline).padding(.bottom, -8)
                     VStack(spacing: 0) {
                         PhotosPicker(
                             selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
                             matching: .images
                         ) {
-                            row("photo.stack", "拼接截图", "从上到下选择，保留至少半屏重叠")
+                            row("photo.stack", "拼接截图", "从上到下选择，最多 12 张")
                         }
-                        Divider().padding(.leading, 60)
+                        Divider().padding(.leading, 74)
                         PhotosPicker(selection: $video, matching: .videos) {
-                            row("film", "导入录屏", "选择 60 秒以内的竖屏视频")
+                            row("play.rectangle", "导入录屏", "选择 60 秒以内的竖屏视频")
                         }
                     }.background(.background, in: RoundedRectangle(cornerRadius: 22))
                     if !sessions.isEmpty {
@@ -69,25 +72,18 @@ struct Home: View {
                             }
                         }
                     }
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 15) {
                         Text("从控制中心开始").font(.headline)
-                        Text("长按屏幕录制，选择 ScrollSee 并开始直播。完成后停止录制，轻点通知或返回这里预览。")
-                        Text("仅在本机处理画面，不录制声音。录制前请隐藏敏感信息。关闭预览后会清除本次临时素材。")
-                        if !notified {
-                            Button("开启完成通知") {
-                                Task {
-                                    notified =
-                                        (try? await UNUserNotificationCenter.current().requestAuthorization(
-                                            options: [.alert])) == true
-                                    if !notified { error = "请在系统设置中允许 ScrollSee 通知，或直接返回应用查看。" }
-                                }
-                            }
-                        }
-                    }.font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 6)
-                }.padding()
+                        step(1, "长按屏幕录制，选择 ScrollSee。")
+                        step(2, "开始直播，在目标页面缓慢向上滑动。")
+                        step(3, "停止后，轻点通知或返回这里预览。")
+                    }.padding(.vertical, 4)
+                    Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
+                        .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }.padding(.horizontal, 20).padding(.vertical, 14)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("ScrollSee")
+            .background(Color.page)
+            .toolbar(.hidden, for: .navigationBar)
             .disabled(loading)
             .overlay {
                 if loading {
@@ -96,7 +92,7 @@ struct Home: View {
                 }
             }
         }
-        .tint(.teal)
+        .tint(.lagoon)
         .task {
             Inbox.removeAbandonedCaptures()
             refresh()
@@ -142,15 +138,25 @@ struct Home: View {
         }
     }
 
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(String(number)).font(.footnote.bold()).foregroundStyle(Color.lagoon)
+                .frame(width: 25, height: 25).background(Color.lagoon.opacity(0.11), in: Circle())
+            Text(text).font(.subheadline).foregroundStyle(Color.primary.opacity(0.74))
+        }
+    }
+
     nonisolated private func row(_ icon: String, _ title: String, _ caption: String) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.title2).frame(width: 32)
+            Image(systemName: icon).font(.title3.weight(.medium)).frame(width: 44, height: 44)
+                .foregroundStyle(Color.lagoon).background(
+                    Color.lagoon.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline).foregroundStyle(.primary)
-                Text(caption).font(.caption).foregroundStyle(.secondary)
-            }.tint(.primary)
+                Text(title).font(.headline).foregroundStyle(Color.primary)
+                Text(caption).font(.subheadline).foregroundStyle(Color.primary.opacity(0.65))
+            }.multilineTextAlignment(.leading)
             Spacer()
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.secondary)
         }.padding().contentShape(Rectangle())
     }
 
