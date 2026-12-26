@@ -38,6 +38,7 @@ struct Editor: View {
     @State private var share: UIImage?
     @State private var message: String?
     @State private var failed: String?
+    @State private var canStack = false
     @State private var confirm = false
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -53,6 +54,12 @@ struct Editor: View {
                     ContentUnavailableView(
                         "无法完成拼接", systemImage: "rectangle.on.rectangle.slash",
                         description: Text(failed))
+                    if canStack {
+                        Button("按顺序直接拼接") {
+                            cleanup.stackPhotos = true
+                        }.buttonStyle(.borderedProminent)
+                        Text("保留每张图片的完整内容，不自动去重。").font(.footnote).foregroundStyle(.secondary)
+                    }
                     Button("重试") { Task { await render() } }
                 } else if let result {
                     preview(result)
@@ -76,7 +83,7 @@ struct Editor: View {
                         Button("保存", systemImage: "square.and.arrow.down") {
                             Task { await save(result) }
                         }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                        .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
+                            .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
                     }.padding(.horizontal, 22)
                 }
             }
@@ -161,12 +168,16 @@ struct Editor: View {
         VStack(spacing: 12) {
             switch tool {
             case .clean:
-                HStack {
-                    Toggle("滚动条", isOn: $cleanup.bar)
-                    Spacer(minLength: 32)
-                    Toggle("小白点", isOn: $cleanup.dot)
+                if cleanup.stackPhotos {
+                    Text("已按顺序拼接，未去重或消除遮挡。").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    HStack {
+                        Toggle("滚动条", isOn: $cleanup.bar)
+                        Spacer(minLength: 32)
+                        Toggle("小白点", isOn: $cleanup.dot)
+                    }
+                    Text("仅用相邻画面补全遮挡，效果取决于重叠范围。").font(.caption).foregroundStyle(.secondary)
                 }
-                Text("仅用相邻画面补全遮挡，效果取决于重叠范围。").font(.caption).foregroundStyle(.secondary)
             case .crop:
                 HStack {
                     Text("顶部")
@@ -209,6 +220,7 @@ struct Editor: View {
 
     private func render() async {
         working = true
+        canStack = false
         failed = nil
         result = nil
         do {
@@ -218,6 +230,11 @@ struct Editor: View {
             skipped = count
         } catch {
             if Task.isCancelled { return }
+            if case .photos(let images) = source, images.count > 1, !cleanup.stackPhotos,
+                (error as? StitchError) == .overlap
+            {
+                canStack = true
+            }
             failed = error.localizedDescription
         }
         working = false

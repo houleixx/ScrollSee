@@ -14,6 +14,18 @@ enum Source: Sendable {
         }
     }
 
+    // Read oriented dimensions without keeping all the decoded images in memory.
+    private func photoWidth(_ data: Data) throws -> Int {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+            let w = properties[kCGImagePropertyPixelWidth] as? Int,
+            let h = properties[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0
+        else { throw StitchError.unreadable }
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        let width = (5...8).contains(orientation) ? h : w
+        return Int((Double(width) * min(1, 2000 / Double(max(w, h)))).rounded())
+    }
+
     @concurrent func render(_ options: Cleanup) async throws -> (CGImage, Int) {
         var stitch = Stitcher(options)
         var total = 0
@@ -25,6 +37,10 @@ enum Source: Sendable {
             let before = stitch.skipped
             let count = stitch.matches
             try stitch.append(frame, minimumShift: video ? frame.height / 7 : 2)
+            if !video, total > 1, count == stitch.matches, before == stitch.skipped {
+                // A contained or repeated image must not silently disappear from an ordered selection.
+                throw StitchError.overlap
+            }
             if video, before == stitch.skipped {
                 pending = count == stitch.matches ? frame : nil
             }
@@ -39,7 +55,7 @@ enum Source: Sendable {
                 }
             }
         }
-        func decode(_ data: Data) throws -> Frame {
+        func decode(_ data: Data, width: Int? = nil) throws -> Frame {
             guard let src = CGImageSourceCreateWithData(data as CFData, nil),
                 let image = CGImageSourceCreateThumbnailAtIndex(
                     src, 0,
@@ -49,11 +65,12 @@ enum Source: Sendable {
                         kCGImageSourceThumbnailMaxPixelSize: 2000,
                     ] as CFDictionary)
             else { throw StitchError.unreadable }
-            return try Frame(image)
+            return try Frame(image, targetWidth: width)
         }
         switch self {
         case .photos(let images):
-            for data in images { try autoreleasepool { try consume(decode(data), video: false) } }
+            let width = try images.map(photoWidth).min()
+            for data in images { try autoreleasepool { try consume(decode(data, width: width), video: false) } }
         case .recording(let directory):
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }

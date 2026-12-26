@@ -3,7 +3,7 @@ import Foundation
 
 enum StitchError: String, LocalizedError {
     case unreadable = "无法读取画面，请重新选择。"
-    case size = "请使用尺寸一致的竖屏截图或录屏。"
+    case size = "图片过小或录屏中途改变了宽度，请检查素材。"
     case limit = "长图超出处理上限，请分段截取。"
     case overlap = "没有找到可靠的重叠内容，请从上往下慢速滚动，或选择有重叠的截图。"
     var errorDescription: String? { rawValue }
@@ -12,6 +12,7 @@ enum StitchError: String, LocalizedError {
 struct Cleanup: Equatable, Sendable {
     var bar = true
     var dot = true
+    var stackPhotos = false
 }
 
 struct Stitcher {
@@ -26,12 +27,16 @@ struct Stitcher {
     init(_ cleanup: Cleanup = Cleanup()) { self.cleanup = cleanup }
 
     // Compare the same number of samples per candidate so short overlaps have no inherent advantage.
-    private func offset(_ next: [Int], height: Int) -> Int? {
+    private func offset(_ next: [Int], oldHeight: Int, newHeight: Int) -> Int? {
+        let height = min(oldHeight, newHeight)
         let inset = height / 7
+        // Anchor the overlap at the bottom of the first image and top of the second.
+        let maxShift = oldHeight - (height * 2 + 4) / 5
+        func endRow(_ delta: Int) -> Int { min(oldHeight - delta, newHeight) - inset }
         var best = Int.max
         var shift = 0
-        for delta in 0...height * 3 / 5 {
-            let span = height - 2 * inset - delta
+        for delta in 0...maxShift {
+            let span = endRow(delta) - inset
             var error = 0
             var contrast = 0
             for i in 0..<64 {
@@ -52,8 +57,8 @@ struct Stitcher {
         guard best < 1024 * 10 else { return nil }
         // Refine on every scanline. Repeated text baselines can alias the coarse grid.
         var minimum = Double.infinity
-        for delta in max(0, shift - 2)...min(height * 3 / 5, shift + 2) {
-            let end = height - inset - delta
+        for delta in max(0, shift - 2)...min(maxShift, shift + 2) {
+            let end = endRow(delta)
             var error = 0
             for index in (inset * 16)..<(end * 16) {
                 error += min(70, abs(next[index] - signature[index + delta * 16]))
@@ -77,23 +82,31 @@ struct Stitcher {
             canvas = frame.pixels
             return
         }
-        guard old.width == w, old.height == h else { throw StitchError.size }
+        guard old.width == w else { throw StitchError.size }
+        if cleanup.stackPhotos {
+            guard canvas.count + h * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
+            canvas.append(contentsOf: frame.pixels)
+            previous = frame
+            matches += 1
+            return
+        }
         let next = frame.signature
-        guard let dy = offset(next, height: h) else {
+        guard let dy = offset(next, oldHeight: old.height, newHeight: h) else {
             skipped += 1
             return
         }
-        guard dy >= minimumShift else { return }
-        guard canvas.count + dy * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
+        let added = dy + h - old.height
+        guard added > 0, dy >= minimumShift || h != old.height else { return }
+        guard canvas.count + added * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
         let newMasks = frame.overlays(cleanup)
-        let base = canvas.count / w - h
-        let seam = (h + dy) / 2
-        canvas.removeLast((h - seam) * w)
+        let base = canvas.count / w - old.height
+        let seam = (old.height + dy) / 2
+        canvas.removeLast((old.height - seam) * w)
         canvas.append(contentsOf: frame.pixels[((seam - dy) * w)...])
         // Only borrow pixels visible in the other frame, away from fixed headers and footers.
         for (rects, other, source, delta, lower, upper) in [
             (masks, newMasks, frame, -dy, dy + h / 7, seam),
-            (newMasks, masks, old, dy, seam - dy, h - h / 7 - dy),
+            (newMasks, masks, old, dy, seam - dy, old.height - old.height / 7 - dy),
         ] {
             for rect in rects {
                 let lo = max(lower, Int(rect.minY))

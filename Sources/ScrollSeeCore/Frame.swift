@@ -6,10 +6,10 @@ struct Frame {
     let height: Int
     var pixels: [UInt32]
 
-    init(_ image: CGImage) throws {
-        width = image.width
-        height = image.height
-        guard width >= 64, height >= width, height <= 16000, width * height <= 12_000_000 else {
+    init(_ image: CGImage, targetWidth: Int? = nil) throws {
+        width = targetWidth ?? image.width
+        height = Int((Double(image.height) * Double(width) / Double(image.width)).rounded())
+        guard width >= 64, height >= 16, height <= 16000, width * height <= 12_000_000 else {
             throw StitchError.size
         }
         pixels = Array(repeating: 0, count: width * height)
@@ -22,6 +22,7 @@ struct Frame {
                     bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
             else { throw StitchError.unreadable }
+            ctx.interpolationQuality = .high
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
     }

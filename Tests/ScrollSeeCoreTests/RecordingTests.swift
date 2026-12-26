@@ -96,4 +96,58 @@
         #expect(abs(video.height - 1644) <= 3)
         #expect(misses == 0)
     }
+
+    private func encoded(_ image: CGImage, scale: Int = 1) throws -> Data {
+        let ctx = try #require(
+            CGContext(
+                data: nil, width: image.width * scale, height: image.height * scale, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+        let data = NSMutableData()
+        let dest = try #require(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try #require(ctx.makeImage()), nil)
+        try #require(CGImageDestinationFinalize(dest))
+        return data as Data
+    }
+
+    @Test(arguments: [0, 1, 80])
+    func croppedScreens(trim: Int) async throws {
+        let first = try encoded(screenshot(0))
+        let second = try #require(screenshot(210).cropping(to: CGRect(x: 0, y: 0, width: 390, height: 844 - trim)))
+        let (result, _) = try await Source.photos([first, try encoded(second)]).render(Cleanup())
+        #expect(result.height == 1054 - trim)
+    }
+
+    @Test func mixedResolution() async throws {
+        let input = try [encoded(screenshot(0)), encoded(screenshot(210), scale: 2)]
+        let (result, _) = try await Source.photos(input).render(Cleanup())
+        #expect(result.width == 390)
+        #expect(result.height == 1054)
+    }
+
+    @Test func landscapePhoto() async throws {
+        let landscape = try #require(screenshot(0).cropping(to: CGRect(x: 0, y: 0, width: 390, height: 200)))
+        let (image, _) = try await Source.photos([try encoded(landscape)]).render(Cleanup())
+        #expect(image.height == 200)
+    }
+    @Test func directStackPreservesMixedPhotos() async throws {
+        let first = try #require(screenshot(0).cropping(to: CGRect(x: 0, y: 0, width: 390, height: 200)))
+        let input = try [encoded(first), encoded(screenshot(720), scale: 2)]
+        let source = Source.photos(input)
+        await #expect(throws: StitchError.overlap) {
+            _ = try await source.render(Cleanup())
+        }
+        let (result, _) = try await source.render(Cleanup(stackPhotos: true))
+        #expect(result.width == 390)
+        #expect(result.height == 1044)
+    }
+
+    @Test func shorterFirstImage() async throws {
+        let first = try #require(screenshot(0).cropping(to: CGRect(x: 0, y: 0, width: 390, height: 780)))
+        let input = try [encoded(first), encoded(screenshot(180)), encoded(screenshot(390))]
+        let (result, _) = try await Source.photos(input).render(Cleanup())
+        #expect(result.height == 1234)
+    }
 #endif
