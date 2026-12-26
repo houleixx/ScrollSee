@@ -10,7 +10,7 @@ settings:
     SWIFT_VERSION: "6.0"
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "0.1"
-    CURRENT_PROJECT_VERSION: 1
+    CURRENT_PROJECT_VERSION: 2
     SWIFT_STRICT_CONCURRENCY: complete
 targets:
   ScrollSee:
@@ -25,6 +25,7 @@ targets:
       path: Config/ScrollSee-Info.plist
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         SharedGroup: $(GROUP_ID)
         CFBundleDisplayName: ScrollSee
         NSPhotoLibraryAddUsageDescription: 将编辑好的长截图保存到相册。
@@ -46,13 +47,13 @@ targets:
       path: Config/Broadcast-Info.plist
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         SharedGroup: $(GROUP_ID)
         CFBundleDisplayName: ScrollSee
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
-          NSExtensionAttributes:
-            RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
   ScrollSeeUITests:
     type: bundle.ui-testing
     platform: iOS
