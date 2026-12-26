@@ -1,0 +1,105 @@
+import AVFoundation
+import CoreImage
+import ImageIO
+
+enum Source: Sendable {
+    case photos([Data])
+    case recording(URL)
+    case movie(URL)
+
+    func discard() {
+        switch self {
+        case .photos: break
+        case .movie(let url), .recording(let url): try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    @concurrent func render(_ options: Cleanup) async throws -> (CGImage, Int) {
+        var stitch = Stitcher(options)
+        var total = 0
+        var dropped = 0
+        var pending: Frame?
+        func consume(_ frame: Frame, video: Bool) throws {
+            try Task.checkCancellation()
+            total += 1
+            let before = stitch.skipped
+            let count = stitch.matches
+            try stitch.append(frame, minimumShift: video ? frame.height / 7 : 2)
+            if video, before == stitch.skipped {
+                pending = count == stitch.matches ? frame : nil
+            }
+            if stitch.skipped > before {
+                guard video else { throw StitchError.overlap }
+                // Skip the control centre and transitions at the start of a recording.
+                if stitch.matches == 0 {
+                    stitch = Stitcher(options)
+                    pending = nil
+                    try stitch.append(frame)
+                    dropped += 1
+                }
+            }
+        }
+        func decode(_ data: Data) throws -> Frame {
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+                let image = CGImageSourceCreateThumbnailAtIndex(
+                    src, 0,
+                    [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 2000,
+                    ] as CFDictionary)
+            else { throw StitchError.unreadable }
+            return try Frame(image)
+        }
+        switch self {
+        case .photos(let images):
+            for data in images { try autoreleasepool { try consume(decode(data), video: false) } }
+        case .recording(let directory):
+            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
+            for url in files {
+                try autoreleasepool { try consume(decode(Data(contentsOf: url)), video: true) }
+            }
+        case .movie(let url):
+            let asset = AVURLAsset(url: url)
+            let length = try await asset.load(.duration).seconds
+            guard length.isFinite, length > 0, length <= 60.1 else { throw StitchError.limit }
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                throw StitchError.unreadable
+            }
+            let transform = try await track.load(.preferredTransform)
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(
+                track: track,
+                outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+                ])
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else { throw StitchError.unreadable }
+            reader.add(output)
+            guard reader.startReading() else { throw reader.error ?? StitchError.unreadable }
+            defer { reader.cancelReading() }
+            let context = CIContext(options: [.cacheIntermediates: false])
+            var last = -Double.infinity
+            while let sample = output.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                guard time - last >= 0.19, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                last = time
+                try autoreleasepool {
+                    let original = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
+                    let scale = min(1, 900 / original.extent.width, 2000 / original.extent.height)
+                    let scaled = original.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                    guard let image = context.createCGImage(scaled, from: scaled.extent) else {
+                        throw StitchError.unreadable
+                    }
+                    try consume(Frame(image), video: true)
+                }
+            }
+            guard reader.status == .completed else { throw reader.error ?? StitchError.unreadable }
+        }
+        if let pending { try stitch.append(pending) }
+        guard total == 1 || stitch.matches > 0 else { throw StitchError.overlap }
+        return (try stitch.image(), stitch.skipped + dropped)
+    }
+}

@@ -1,0 +1,105 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+
+@testable import ScrollSeeCore
+
+private func sample(_ offset: Int, width: Int = 240, flat: Bool = false) throws -> Frame {
+    let ctx = try #require(
+        CGContext(
+            data: nil, width: width, height: 480, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    ctx.setFillColor(gray: 1, alpha: 1)
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: 480))
+    var frame = try Frame(try #require(ctx.makeImage()))
+    if flat { return frame }
+    for y in 48..<432 {
+        let line = y + offset
+        for x in 40..<200 where (line % 19 < 12) && (x * (line / 19 + 1) % 137 < 68) {
+            frame.pixels[y * width + x] = 0
+        }
+    }
+    return frame
+}
+
+@Test(arguments: [8, 70, 119, 180, 230])
+func stitchWithFixedBars(shift: Int) throws {
+    var stitch = Stitcher()
+    try stitch.append(sample(0))
+    try stitch.append(sample(shift))
+    try stitch.append(sample(shift))
+    let image = try stitch.image()
+    #expect(image.height == 480 + shift)
+    #expect(stitch.matches == 1)
+    let output = try Frame(image)
+    let end = try sample(shift)
+    #expect(output.gray(61, shift + 203) == end.gray(61, 203))
+}
+
+@Test func noInventedOverlap() throws {
+    var stitch = Stitcher()
+    try stitch.append(sample(0, flat: true))
+    try stitch.append(sample(0, flat: true))
+    #expect(stitch.matches == 0)
+    #expect(throws: StitchError.size) { try stitch.append(sample(0, width: 241)) }
+}
+
+@Test(arguments: [false, true], [false, true]) func cleanupUsesRealPixels(bar: Bool, dot: Bool) throws {
+    var a = try sample(0)
+    var b = try sample(120)
+    for y in 202...260 {
+        for x in 236...238 { a.pixels[y * 240 + x] = 0 }
+    }
+    for y in 198...242 {
+        for x in 0...44 {
+            let d = (x - 22) * (x - 22) + (y - 220) * (y - 220)
+            if d < 21 * 21 && d > 10 * 10 {
+                a.pixels[y * 240 + x] = 0
+                b.pixels[y * 240 + x] = 0
+            }
+        }
+    }
+    do {
+        var stitch = Stitcher(Cleanup(bar: bar, dot: dot))
+        try stitch.append(a)
+        try stitch.append(b)
+        let output = try Frame(try stitch.image())
+        #expect(output.gray(237, 222) == (bar ? 255 : 0))
+        #expect(output.gray(6, 220) == (dot ? 255 : 0))
+        #expect(output.gray(6, 340) == (dot ? 255 : 0))
+    }
+}
+
+@Test func importAndExport() async throws {
+    var photos = [Data]()
+    for offset in [0, 100, 200] {
+        var stitch = Stitcher()
+        try stitch.append(sample(offset))
+        let data = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try stitch.image(), nil)
+        #expect(CGImageDestinationFinalize(destination))
+        photos.append(data as Data)
+    }
+    let (image, skipped) = try await Source.photos(photos).render(Cleanup())
+    #expect(image.height == 680)
+    #expect(skipped == 0)
+}
+
+@Test func corruptPhotoIsRejected() async {
+    await #expect(throws: StitchError.unreadable) {
+        _ = try await Source.photos([Data([0, 1, 2])]).render(Cleanup())
+    }
+}
+
+@Test func unrelatedScreensAreRejected() throws {
+    var stitch = Stitcher()
+    try stitch.append(sample(0))
+    try stitch.append(sample(740))
+    #expect(stitch.matches == 0)
+    #expect(stitch.skipped == 1)
+}

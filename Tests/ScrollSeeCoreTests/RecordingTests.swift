@@ -1,0 +1,99 @@
+#if os(macOS)
+    import Foundation
+    import Testing
+    import CoreGraphics
+    import CoreText
+    import ImageIO
+    import UniformTypeIdentifiers
+    @testable import ScrollSeeCore
+
+    private func screenshot(_ offset: Int) throws -> CGImage {
+        let ctx = try #require(
+            CGContext(
+                data: nil, width: 390, height: 844, bitsPerComponent: 8, bytesPerRow: 1560,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        func box(_ rect: CGRect, _ gray: CGFloat) {
+            ctx.setFillColor(gray: gray, alpha: 1)
+            ctx.fill(rect)
+        }
+        func label(_ text: String, y: Int) {
+            let font = CTFontCreateWithName("PingFangSC-Regular" as CFString, 17, nil)
+            let line = CTLineCreateWithAttributedString(
+                NSAttributedString(
+                    string: text,
+                    attributes: [
+                        NSAttributedString.Key(kCTFontAttributeName as String): font
+                    ]))
+            ctx.textPosition = CGPoint(x: 22, y: y)
+            CTLineDraw(line, ctx)
+        }
+        box(CGRect(x: 0, y: 0, width: 390, height: 844), 1)
+        for i in 0..<40 {
+            let y = 710 - i * 53 + offset
+            label(
+                [
+                    "长截图测试，逐行校准。", "请检查悬浮按钮遮挡处的文字", "午后去公园散步", "周六 9:30 在车站见。", "一起把照片整理成册吧！", "天气晴朗，适合远足。",
+                    "这一段包含数字 0123456789",
+                ][i % 7] + "  第 \(i) 行", y: y)
+        }
+        box(CGRect(x: 0, y: 770, width: 390, height: 74), 0.94)
+        box(CGRect(x: 0, y: 0, width: 390, height: 70), 0.94)
+        label("ScrollSee 测试", y: 795)
+        box(CGRect(x: 385, y: 610 - offset / 4, width: 3, height: 130), 0.5)
+        ctx.setFillColor(gray: 0.2, alpha: 1)
+        ctx.fillEllipse(in: CGRect(x: 4, y: 380, width: 60, height: 60))
+        ctx.setFillColor(gray: 0.95, alpha: 1)
+        ctx.fillEllipse(in: CGRect(x: 17, y: 393, width: 34, height: 34))
+        return try #require(ctx.makeImage())
+    }
+
+    @Test func recordingPipeline() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for i in 0...20 {
+            let url = folder.appendingPathComponent(String(format: "%04d.jpg", i))
+            let dest = try #require(
+                CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(dest, try screenshot(i * 40), nil)
+            #expect(CGImageDestinationFinalize(dest))
+        }
+        // Optional synthetic ReplayKit inbox for a simulator smoke test.
+        if let path = ProcessInfo.processInfo.environment["SCROLLSEE_SAMPLE_DIR"] {
+            try FileManager.default.copyItem(at: folder, to: URL(fileURLWithPath: path))
+        }
+        let (result, skips) = try await Source.recording(folder).render(Cleanup())
+        #expect(skips == 0)
+        #expect(abs(result.height - 1644) <= 2)
+        let frame = try Frame(result)
+        #expect(frame.gray(9, 434) > 200)
+        guard let ffmpeg = ProcessInfo.processInfo.environment["SCROLLSEE_FFMPEG"] else { return }
+        let movie = folder.appendingPathComponent("test.mov")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ffmpeg)
+        process.currentDirectoryURL = folder
+        process.arguments = [
+            "-loglevel", "error", "-framerate", "5", "-i", "%04d.jpg", "-pix_fmt", "yuv420p", "-c:v", "libx264",
+            movie.path,
+        ]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+        let decoded = folder.appendingPathComponent("decoded")
+        try FileManager.default.createDirectory(at: decoded, withIntermediateDirectories: false)
+        let decoder = Process()
+        decoder.executableURL = URL(fileURLWithPath: ffmpeg)
+        decoder.currentDirectoryURL = decoded
+        decoder.arguments = ["-loglevel", "error", "-i", movie.path, "-q:v", "2", "%04d.jpg"]
+        try decoder.run()
+        decoder.waitUntilExit()
+        try #require(decoder.terminationStatus == 0)
+        let (compressed, dropped) = try await Source.recording(decoded).render(Cleanup())
+        #expect(abs(compressed.height - 1644) <= 3)
+        #expect(dropped == 0)
+        guard ProcessInfo.processInfo.environment["SCROLLSEE_AV_TEST"] == "1" else { return }
+        let (video, misses) = try await Source.movie(movie).render(Cleanup())
+        #expect(abs(video.height - 1644) <= 3)
+        #expect(misses == 0)
+    }
+#endif

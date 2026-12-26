@@ -1,0 +1,37 @@
+# 开发与验证
+
+## 运行
+
+用 Xcode 26.3 或兼容 Swift 6.2 的新版 Xcode 打开 **ScrollSee.xcodeproj**，选择 ScrollSee scheme。Package.swift 只供核心测试使用。工程已生成，修改 project.yml 后可运行 `xcodegen generate` 更新。重新生成会覆盖在 Xcode 中手动修改的工程设置。
+
+真机安装需要在 ScrollSee 和 Broadcast 两个 target 选择开发团队，设置可用的 Bundle ID 和同一个已注册的 App Group。默认 ID 为 com.holly.ScrollSee、com.holly.ScrollSee.Broadcast 和 group.com.holly.ScrollSee。扩展 ID 必须使用主应用 ID 加 .Broadcast，两个 target 的 GROUP_ID 应与签名中的 App Group 一致。修改时同步更新 project.yml。
+
+## 测试
+
+在项目根目录执行以下命令。FFmpeg 仅供测试生成和独立解码 H.264 样片。
+
+```sh
+swift test
+SCROLLSEE_FFMPEG="$(command -v ffmpeg)" swift test
+SCROLLSEE_AV_TEST=1 SCROLLSEE_FFMPEG="$(command -v ffmpeg)" swift test --filter recordingPipeline
+xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build
+```
+
+前两项验证合成数据、中文 JPEG 帧及可选的独立解码结果。第三项额外运行应用实际使用的 AVFoundation 视频导入。最后两项只编译，不安装或运行应用。
+
+## 模拟器预览
+
+在模拟器安装并运行一次应用。下面的命令把测试生成的 21 张中文画面放入模拟器的共享目录。仅在只启动一台测试模拟器、且应用没有未保存编辑时运行。关闭预览后应用会清理样本。
+
+```sh
+group=$(xcrun simctl get_app_container booted com.holly.ScrollSee groups | awk '$1=="group.com.holly.ScrollSee"{print $2}')
+test -d "$group" && SCROLLSEE_SAMPLE_DIR="$group/$(uuidgen).ready" swift test --filter recordingPipeline && xcrun simctl launch --terminate-running-process booted com.holly.ScrollSee
+```
+
+## 真机验收
+
+- 在控制中心选择 ScrollSee，完成一次跨应用录制。分别检查点击通知和主动回到首页时的预览。
+- 在浅色和深色页面测试有无辅助触控的情况，检查接缝、重复文字和首尾内容。
+- 导入一段真实 iPhone 录屏，确认方向、画质、长度及内存占用。
+- 对同一张长图做裁剪、遮挡、标注，核对保存到相册、复制和微信分享的结果。拒绝相册或通知权限后，其他入口应仍可用。
