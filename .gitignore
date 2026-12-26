@@ -5,3 +5,21 @@ xcuserdata/
 
 .swiftpm/
 *.xcuserstate
+
+# Local signing, credentials and per-machine overrides
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.key
+*.pem
+*.cer
+*.keychain*
+.env
+.env.*
+!.env.example
+*.local.xcconfig
+Config/Local*.xcconfig
+*.xcarchive/
+*.ipa
+*.xcresult/
