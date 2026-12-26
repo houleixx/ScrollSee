@@ -1,0 +1,145 @@
+import SwiftUI
+
+struct Tutorial: View {
+    let finish: () -> Void
+    @State private var page = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var focused: Bool
+
+    private static let pages = [
+        (
+            "长按屏幕录制", "打开要截取的页面，从右上角下拉控制中心。长按圆点录制按钮，别直接轻点。",
+            "没有这个按钮？请先在控制中心添加「屏幕录制」。"
+        ),
+        (
+            "选择 ScrollSee", "勾选 ScrollSee，轻点「开始直播」。倒计时结束前，收起控制中心。",
+            "画面仅在本机处理，不录音。开始前请隐藏敏感信息。"
+        ),
+        (
+            "慢慢向上滑动", "保持竖屏，沿一个方向慢慢滑动。到达末尾后，轻点顶部红色录制标记并停止。",
+            "返回 ScrollSee 或轻点完成通知，即可预览、编辑和保存长图。"
+        ),
+    ]
+
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("ScrollSee").font(.system(.title2, design: .rounded, weight: .bold))
+                Spacer()
+                Button("跳过", action: finish).frame(minHeight: 44)
+            }
+            TabView(selection: $page) {
+                ForEach(Self.pages.indices, id: \.self) { index in
+                    let item = Self.pages[index]
+                    ScrollView {
+                        VStack(spacing: 18) {
+                            diagram(index)
+                                .frame(maxWidth: .infinity).frame(height: 238)
+                                .background(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.015, green: 0.22, blue: 0.26),
+                                            Color(red: 0, green: 0.62, blue: 0.54),
+                                        ], startPoint: .bottomLeading, endPoint: .topTrailing)
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 30))
+                                .accessibilityHidden(true)
+                            Text("第 \(index + 1) 步，共 3 步")
+                                .font(.subheadline.bold()).foregroundStyle(Color.lagoon)
+                                .padding(.top, 6)
+                            Text(item.0).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                                .accessibilityFocused($focused)
+                            Text(item.1).font(.body).lineSpacing(5)
+                            Text(item.2).font(.subheadline).foregroundStyle(.secondary).lineSpacing(4)
+                        }.multilineTextAlignment(.center).padding(.horizontal, 2)
+                    }.scrollBounceBehavior(.basedOnSize).tag(index)
+                }
+            }.tabViewStyle(.page(indexDisplayMode: .never))
+            HStack(spacing: 7) {
+                ForEach(Self.pages.indices, id: \.self) { i in
+                    Capsule().fill(Color.lagoon.opacity(page == i ? 1 : 0.2))
+                        .frame(width: page == i ? 24 : 7, height: 7)
+                }
+            }.accessibilityHidden(true)
+            HStack(spacing: 14) {
+                if page > 0 {
+                    Button {
+                        change(-1)
+                    } label: {
+                        Image(systemName: "chevron.left").frame(width: 54, height: 54)
+                            .background(.background, in: Circle())
+                    }.accessibilityLabel("上一步")
+                }
+                Button {
+                    if page == 2 { finish() } else { change(1) }
+                } label: {
+                    Text(page == 2 ? "开始使用" : "下一步").font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Color(red: 0, green: 0.43, blue: 0.39), in: Capsule())
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .padding(.horizontal, 22).padding(.vertical, 12)
+        .background(Color.page).tint(.lagoon)
+    }
+
+    private func change(_ amount: Int) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { page += amount }
+        focused = true
+    }
+
+    @ViewBuilder private func diagram(_ index: Int) -> some View {
+        Group {
+            switch index {
+            case 0:
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "airplane")
+                        Image(systemName: "wifi")
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                    }.font(.title2).frame(width: 184, height: 52).background(.white.opacity(0.18), in: Capsule())
+                    HStack(spacing: 12) {
+                        ForEach(["flashlight.off.fill", "record.circle", "camera.fill"], id: \.self) { icon in
+                            let record = icon == "record.circle"
+                            Image(systemName: icon).font(.system(size: record ? 33 : 22))
+                                .foregroundStyle(record ? Color.black : Color.white)
+                                .frame(width: 54, height: 54)
+                                .background(.white.opacity(record ? 1 : 0.19), in: Circle())
+                                .overlay { if record { Circle().stroke(.mint, lineWidth: 3).padding(-5) } }
+                        }
+                    }
+                    Image(systemName: "hand.tap.fill").font(.largeTitle).offset(x: 4, y: -9)
+                }.offset(y: 16)
+            case 1:
+                VStack(spacing: 15) {
+                    Text("屏幕录制").font(.headline)
+                    HStack {
+                        Image(systemName: "viewfinder")
+                        Text("ScrollSee").bold()
+                        Spacer()
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
+                    }.padding(14).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 15))
+                    Text("开始直播").font(.headline).foregroundStyle(.mint)
+                }.padding(20).frame(width: 245).background(
+                    .black.opacity(0.42), in: RoundedRectangle(cornerRadius: 27))
+            default:
+                HStack(spacing: 26) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Capsule().fill(.red).frame(width: 44, height: 12).frame(
+                            maxWidth: .infinity, alignment: .center)
+                        ForEach(0..<3) { i in
+                            RoundedRectangle(cornerRadius: 5).fill(Color.lagoon.opacity(0.26)).frame(
+                                width: 96, height: 22)
+                            Capsule().fill(Color.lagoon.opacity(0.65)).frame(width: i == 1 ? 50 : 76, height: 6)
+                        }
+                    }.padding(14).frame(width: 124).background(.white, in: RoundedRectangle(cornerRadius: 19))
+                    VStack(spacing: 8) {
+                        Image(systemName: "arrow.up").font(.system(size: 45, weight: .medium))
+                        Image(systemName: "hand.point.up.left.fill").font(.largeTitle)
+                    }
+                }
+            }
+        }.foregroundStyle(.white).dynamicTypeSize(...DynamicTypeSize.large)
+    }
+}

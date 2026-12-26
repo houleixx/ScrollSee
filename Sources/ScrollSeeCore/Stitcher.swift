@@ -12,6 +12,7 @@ enum StitchError: String, LocalizedError {
 struct Cleanup: Equatable, Sendable {
     var bar = true
     var dot = true
+    var homeIndicator = true
 }
 
 struct Stitcher {

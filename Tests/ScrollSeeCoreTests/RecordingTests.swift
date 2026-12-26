@@ -170,4 +170,49 @@
         #expect(result.height % 12 == 0)
         #expect(direct == 11)
     }
+    @Test(arguments: [false, true], [false, true])
+    func homeIndicatorCleanup(dark: Bool, enabled: Bool) async throws {
+        let ctx = try #require(
+            CGContext(
+                data: nil, width: 390, height: 844, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let background: CGFloat = dark ? 0 : 1
+        ctx.setFillColor(gray: background, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 390, height: 844))
+        ctx.setFillColor(gray: 1 - background, alpha: 1)
+        let bar = CGRect(x: 128, y: 8, width: 134, height: 5)
+        ctx.addPath(CGPath(roundedRect: bar, cornerWidth: 2.5, cornerHeight: 2.5, transform: nil))
+        ctx.fillPath()
+        let original = try #require(ctx.makeImage())
+        let retina = try encoded(original, scale: 3)
+        let (scaled, _) = try await Source.photos([retina]).render(Cleanup(homeIndicator: enabled))
+        let resized = try Frame(scaled)
+        #expect(resized.gray(resized.width / 2, resized.height - 25) == (dark == enabled ? 0 : 255))
+        let data = try encoded(original)
+        let (out, _) = try await Source.photos([data, data]).render(Cleanup(homeIndicator: enabled))
+        let frame = try Frame(out)
+        for y in [833, 1677] {
+            #expect(frame.gray(195, y) == (dark == enabled ? 0 : 255))
+        }
+        #expect(out.height == 1688)
+    }
+
+    @Test func protectsFooterContent() throws {
+        for rect in [
+            CGRect(x: 0, y: 8, width: 390, height: 1), CGRect(x: 128, y: 8, width: 134, height: 5),
+            CGRect(x: 128, y: 8, width: 134, height: 16),
+        ] {
+            let ctx = try #require(
+                CGContext(
+                    data: nil, width: 390, height: 844, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            ctx.draw(try screenshot(0), in: CGRect(x: 0, y: 0, width: 390, height: 844))
+            ctx.setFillColor(gray: 0, alpha: 1)
+            ctx.fill(rect)
+            var frame = try Frame(try #require(ctx.makeImage()))
+            let original = frame.pixels
+            frame.removeHomeIndicator()
+            #expect(frame.pixels == original)
+        }
+    }
 #endif

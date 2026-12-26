@@ -1,0 +1,5 @@
+// Local signing overrides are optional and must stay out of version control.
+APP_ID = com.holly.ScrollSee
+GROUP_ID = group.$(APP_ID)
+CODE_SIGN_ENTITLEMENTS = Config/ScrollSee.entitlements
+#include? "LocalSigning.xcconfig"

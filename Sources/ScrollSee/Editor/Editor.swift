@@ -166,8 +166,9 @@ struct Editor: View {
         VStack(spacing: 12) {
             switch tool {
             case .clean:
+                Toggle("底部指示条", isOn: $cleanup.homeIndicator)
                 if case .photos(let images) = source, skipped == images.count - 1 {
-                    Text("没有可用于消除遮挡的重叠区域。").font(.footnote).foregroundStyle(.secondary)
+                    Text("仅修复纯色背景上的底部指示条。").font(.footnote).foregroundStyle(.secondary)
                 } else {
                     HStack {
                         Toggle("滚动条", isOn: $cleanup.bar)

@@ -17,11 +17,13 @@
 		7100DE85AD61DA44F97E168C /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8027F327FB25FF1C6D0A914A /* SampleHandler.swift */; };
 		797F3AC71921B0AF511BFFA4 /* ScrollSeeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9AF70212136777690BC0AAE /* ScrollSeeApp.swift */; };
 		9655E95D78961AB58B7121ED /* Frame.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB3656CC7E36CE87F3F62E35 /* Frame.swift */; };
+		984B3884C682341372C5ABEE /* TutorialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 790D9371973C2BE00668BB6E /* TutorialTests.swift */; };
 		A45014B2D754410EAAE12F2A /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7981F59CA04725D7E487F69 /* ShareSheet.swift */; };
 		A6C7AE3054940459A7BE1F71 /* CapturePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D3891B00E3DAA031AEF872D /* CapturePicker.swift */; };
 		B91EB78ACDB36D6BFFE83788 /* Broadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 353ECA7FE1A16DCB250E1917 /* Broadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F028983ADE8FD7E919D98BD5 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B152AA88FA2A2C2B1E54AC5 /* Home.swift */; };
 		F250309A3A6C9050AA5DD7D5 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E543EE4E9389E83CDC82C3 /* Inbox.swift */; };
+		F314339646A1DF2C6196D24F /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED0EA25381423E19CB67E18 /* Tutorial.swift */; };
 		F7BE98A6392817930F75C9CE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 722E90A33B642E9142E3014D /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -32,6 +34,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 2BC83CF734EF519047A73B02;
 			remoteInfo = Broadcast;
+		};
+		54FE2324773E07B14E323121 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B7CB59BEA084963DB0A199F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8D6084A9621F6C6D29AF23DA;
+			remoteInfo = ScrollSee;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -56,8 +65,10 @@
 		459315E3D57F374AB85FAD71 /* CaptureCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureCard.swift; sourceTree = "<group>"; };
 		6CD28BD2B8C0D82BFDB00082 /* Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand.swift; sourceTree = "<group>"; };
 		722E90A33B642E9142E3014D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		790D9371973C2BE00668BB6E /* TutorialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialTests.swift; sourceTree = "<group>"; };
 		8027F327FB25FF1C6D0A914A /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
 		8B152AA88FA2A2C2B1E54AC5 /* Home.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Home.swift; sourceTree = "<group>"; };
+		A64376C8057CD7D646A13BC7 /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Project.xcconfig; sourceTree = "<group>"; };
 		A7CB6670947D5EDFAB2281F0 /* ScrollSee.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ScrollSee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B9AF70212136777690BC0AAE /* ScrollSeeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollSeeApp.swift; sourceTree = "<group>"; };
 		C01DAAA9E0B00B6A0D0C95CD /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
@@ -66,9 +77,27 @@
 		E2A0B887B3B52623F7D48741 /* Source.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Source.swift; sourceTree = "<group>"; };
 		E4E543EE4E9389E83CDC82C3 /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
 		E7981F59CA04725D7E487F69 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
+		FD3B62B3AE97DAAAF4CF1940 /* ScrollSeeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ScrollSeeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FED0EA25381423E19CB67E18 /* Tutorial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tutorial.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		0631AEC9433DFFA3F193045F /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A64376C8057CD7D646A13BC7 /* Project.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		077667B793CA011F984044AB /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				790D9371973C2BE00668BB6E /* TutorialTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 		2B638BA7E6C8A5C3B5B94C36 /* Home */ = {
 			isa = PBXGroup;
 			children = (
@@ -76,6 +105,7 @@
 				2D3891B00E3DAA031AEF872D /* CapturePicker.swift */,
 				8B152AA88FA2A2C2B1E54AC5 /* Home.swift */,
 				C146F8F673A074015694BA5C /* Movie.swift */,
+				FED0EA25381423E19CB67E18 /* Tutorial.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -85,6 +115,7 @@
 			children = (
 				353ECA7FE1A16DCB250E1917 /* Broadcast.appex */,
 				A7CB6670947D5EDFAB2281F0 /* ScrollSee.app */,
+				FD3B62B3AE97DAAAF4CF1940 /* ScrollSeeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -113,9 +144,11 @@
 			isa = PBXGroup;
 			children = (
 				C666625891AF98D6F5BDCDA0 /* Broadcast */,
+				0631AEC9433DFFA3F193045F /* Config */,
 				BD51BBC2BB6A8A3CE6D17133 /* ScrollSee */,
 				6254E3564EDA7D11BD4A6F0F /* ScrollSeeCore */,
 				567FA87E5452D28563973163 /* Shared */,
+				077667B793CA011F984044AB /* UITests */,
 				4C01986E700CBBA2F195A693 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -191,6 +224,24 @@
 			productReference = A7CB6670947D5EDFAB2281F0 /* ScrollSee.app */;
 			productType = "com.apple.product-type.application";
 		};
+		ABDDE3E8EA7683B92D80B5E6 /* ScrollSeeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0DCF3E445ED9E2CFC0AE73FD /* Build configuration list for PBXNativeTarget "ScrollSeeUITests" */;
+			buildPhases = (
+				EC33E7A02DCFE4A5C450EA3D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8090D34698275A692376AFC2 /* PBXTargetDependency */,
+			);
+			name = ScrollSeeUITests;
+			packageProductDependencies = (
+			);
+			productName = ScrollSeeUITests;
+			productReference = FD3B62B3AE97DAAAF4CF1940 /* ScrollSeeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -200,6 +251,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					ABDDE3E8EA7683B92D80B5E6 = {
+						TestTargetID = 8D6084A9621F6C6D29AF23DA;
+					};
 				};
 			};
 			buildConfigurationList = 297731746D95279F07AC67F2 /* Build configuration list for PBXProject "ScrollSee" */;
@@ -218,6 +272,7 @@
 			targets = (
 				8D6084A9621F6C6D29AF23DA /* ScrollSee */,
 				2BC83CF734EF519047A73B02 /* Broadcast */,
+				ABDDE3E8EA7683B92D80B5E6 /* ScrollSeeUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -259,6 +314,15 @@
 				A45014B2D754410EAAE12F2A /* ShareSheet.swift in Sources */,
 				4EFD38D57A50D577AF749215 /* Source.swift in Sources */,
 				412517961EDE66BF986CEAA8 /* Stitcher.swift in Sources */,
+				F314339646A1DF2C6196D24F /* Tutorial.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EC33E7A02DCFE4A5C450EA3D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				984B3884C682341372C5ABEE /* TutorialTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -269,6 +333,11 @@
 			isa = PBXTargetDependency;
 			target = 2BC83CF734EF519047A73B02 /* Broadcast */;
 			targetProxy = 2A72F9E135F3C535C558443B /* PBXContainerItemProxy */;
+		};
+		8090D34698275A692376AFC2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8D6084A9621F6C6D29AF23DA /* ScrollSee */;
+			targetProxy = 54FE2324773E07B14E323121 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -282,7 +351,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.holly.ScrollSee.Broadcast;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID).Broadcast";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -291,6 +360,7 @@
 		};
 		5DED81D6FE7EF7E76D858CFA /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A64376C8057CD7D646A13BC7 /* Project.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -322,7 +392,6 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_ENTITLEMENTS = Config/ScrollSee.entitlements;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -342,7 +411,6 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				GROUP_ID = group.com.holly.ScrollSee;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 0.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
@@ -358,6 +426,42 @@
 			};
 			name = Debug;
 		};
+		765A4FCE22DC38A14B309B61 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_ENTITLEMENTS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID).UITests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ScrollSee;
+			};
+			name = Debug;
+		};
+		81FCA59E2D040AE2EC8B6C3D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_ENTITLEMENTS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID).UITests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ScrollSee;
+			};
+			name = Release;
+		};
 		8CAC5DA0ACFF3E6DC03A93C8 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -367,7 +471,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.holly.ScrollSee.Broadcast;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID).Broadcast";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -384,7 +488,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.holly.ScrollSee;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID)";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -400,7 +504,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.holly.ScrollSee;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID)";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -408,6 +512,7 @@
 		};
 		DB67F526E19B8A68A141A0F3 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A64376C8057CD7D646A13BC7 /* Project.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -439,7 +544,6 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_ENTITLEMENTS = Config/ScrollSee.entitlements;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -453,7 +557,6 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				GROUP_ID = group.com.holly.ScrollSee;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 0.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
@@ -471,6 +574,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0DCF3E445ED9E2CFC0AE73FD /* Build configuration list for PBXNativeTarget "ScrollSeeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				765A4FCE22DC38A14B309B61 /* Debug */,
+				81FCA59E2D040AE2EC8B6C3D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		297731746D95279F07AC67F2 /* Build configuration list for PBXProject "ScrollSee" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

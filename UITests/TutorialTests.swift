@@ -1,0 +1,38 @@
+import XCTest
+
+final class TutorialTests: XCTestCase {
+    @MainActor
+    func testFirstLaunchAndReplay() {
+        let app = XCUIApplication()
+        func capture(_ name: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        app.launchArguments = ["-resetTutorialForUITests"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["长按屏幕录制"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["第 1 步，共 3 步"].exists)
+        capture("ControlCenter")
+        app.buttons["下一步"].tap()
+        XCTAssertTrue(app.staticTexts["选择 ScrollSee"].waitForExistence(timeout: 3))
+        capture("Broadcast")
+        app.buttons["上一步"].tap()
+        XCTAssertTrue(app.staticTexts["长按屏幕录制"].waitForExistence(timeout: 3))
+        app.buttons["下一步"].tap()
+        app.buttons["下一步"].tap()
+        XCTAssertTrue(app.staticTexts["慢慢向上滑动"].waitForExistence(timeout: 3))
+        capture("Scroll")
+        app.buttons["开始使用"].tap()
+        XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 4))
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 6))
+        app.buttons["使用教程"].tap()
+        XCTAssertTrue(app.staticTexts["长按屏幕录制"].waitForExistence(timeout: 4))
+        app.buttons["跳过"].tap()
+        XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 4))
+    }
+}

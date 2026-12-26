@@ -93,3 +93,58 @@ struct Frame {
         return masks
     }
 }
+
+extension Frame {
+    // Limit repairs to the system gesture area. Never cover a textured background.
+    mutating func removeHomeIndicator() {
+        let w = width
+        let h = height
+        guard h > w, w >= 200 else { return }
+        let mid = w / 2
+        let pad = max(1, w / 340)
+        for y in (h - w / 25)..<(h - w / 100) {
+            let ink = gray(mid, y)
+            guard ink < 60 || ink > 195 else { continue }
+            func matches(_ x: Int, _ row: Int) -> Bool { abs(gray(x, row) - ink) < 30 }
+            var left = mid
+            var right = mid
+            while left > w / 4 && matches(left - 1, y) { left -= 1 }
+            while right < w * 3 / 4 && matches(right + 1, y) { right += 1 }
+            let length = right - left + 1
+            guard (w * 29 / 100...w * 41 / 100).contains(length), abs(left + right - w + 1) <= 2 * pad else {
+                continue
+            }
+            var top = y
+            var bottom = y
+            while top > h - w / 18 && matches(mid, top - 1) { top -= 1 }
+            while bottom < h - 1 && matches(mid, bottom + 1) { bottom += 1 }
+            let thickness = bottom - top + 1
+            guard thickness >= max(3, w * 8 / 1000), thickness <= w * 19 / 1000,
+                h - bottom - 1 >= w / 80, h - bottom - 1 <= w / 32,
+                y == (top + bottom) / 2
+            else { continue }
+            let start = left - 2 * pad
+            let end = right + 2 * pad
+            let above = top - pad - 1
+            let below = bottom + pad + 1
+            guard below < h, abs(ink - gray(mid, above)) > 110 else { continue }
+            // Require solid centre, curved ends and a quiet border on all four sides.
+            let interior = (left + thickness)...(right - thickness)
+            let solid = (top...bottom).allSatisfy { row in interior.allSatisfy { matches($0, row) } }
+            guard solid,
+                !matches(left, top) || !matches(right, top) || !matches(left, bottom) || !matches(right, bottom)
+            else { continue }
+            let background = gray(mid, above)
+            func plain(_ x: Int, _ row: Int) -> Bool { abs(gray(x, row) - background) < 16 }
+            guard (start...end).allSatisfy({ plain($0, above) && plain($0, below) }),
+                (above...below).allSatisfy({ plain(start, $0) && plain(end, $0) })
+            else { continue }
+            for row in (above + 1)..<below {
+                for x in start...end {
+                    pixels[row * w + x] = pixels[(row <= y ? above : below) * w + x]
+                }
+            }
+            return
+        }
+    }
+}

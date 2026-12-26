@@ -1,5 +1,11 @@
 # 界面与交互
 
+## 首次启动教程
+
+| 1 · 长按屏幕录制 | 2 · 选择 ScrollSee | 3 · 滚动并停止 |
+| --- | --- | --- |
+| <img src="Screenshots/Tutorial-1.png" width="220" alt="找到录制按钮"> | <img src="Screenshots/Tutorial-2.png" width="220" alt="选择录屏扩展"> | <img src="Screenshots/Tutorial-3.png" width="220" alt="滚动和停止"> |
+
 ## 首版操作流程
 
 ```mermaid

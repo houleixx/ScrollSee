@@ -50,6 +50,11 @@ enum Source: Sendable {
                 }
             }
         }
+        func prepare(_ image: CGImage, width: Int? = nil) throws -> Frame {
+            var frame = try Frame(image, targetWidth: width)
+            if options.homeIndicator { frame.removeHomeIndicator() }
+            return frame
+        }
         func decode(_ data: Data, width: Int? = nil) throws -> Frame {
             guard let src = CGImageSourceCreateWithData(data as CFData, nil),
                 let image = CGImageSourceCreateThumbnailAtIndex(
@@ -60,7 +65,7 @@ enum Source: Sendable {
                         kCGImageSourceThumbnailMaxPixelSize: 2000,
                     ] as CFDictionary)
             else { throw StitchError.unreadable }
-            return try Frame(image, targetWidth: width)
+            return try prepare(image, width: width)
         }
         switch self {
         case .photos(let images):
@@ -122,7 +127,7 @@ enum Source: Sendable {
                     guard let image = context.createCGImage(scaled, from: scaled.extent) else {
                         throw StitchError.unreadable
                     }
-                    try consumeVideo(Frame(image))
+                    try consumeVideo(prepare(image))
                 }
             }
             guard reader.status == .completed else { throw reader.error ?? StitchError.unreadable }

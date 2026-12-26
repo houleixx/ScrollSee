@@ -12,6 +12,7 @@ struct Home: View {
     @State private var loading = false
     @State private var error: String?
     @State private var notified = false
+    @State private var tutorial = false
     @State private var seen = Set<URL>()
 
     var body: some View {
@@ -21,6 +22,12 @@ struct Home: View {
                     HStack {
                         Text("ScrollSee").font(.system(.largeTitle, design: .rounded, weight: .bold))
                         Spacer()
+                        Button {
+                            tutorial = true
+                        } label: {
+                            Image(systemName: "questionmark.circle").font(.title3)
+                                .frame(width: 44, height: 44).background(.background, in: Circle())
+                        }.accessibilityLabel("使用教程")
                         if !notified {
                             Button {
                                 Task {
@@ -98,6 +105,9 @@ struct Home: View {
             refresh()
             notified =
                 await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized
+        }
+        .fullScreenCover(isPresented: $tutorial, onDismiss: refresh) {
+            Tutorial { tutorial = false }
         }
         .onChange(of: phase) { if phase == .active { refresh() } }
         .onChange(of: selection) {
@@ -184,7 +194,7 @@ struct Home: View {
 
     private func refresh() {
         sessions = Inbox.sessions("ready")
-        if !loading, !showing, let newest = sessions.last, seen.insert(newest).inserted {
+        if !tutorial, !loading, !showing, let newest = sessions.last, seen.insert(newest).inserted {
             open(.recording(newest))
         }
     }
