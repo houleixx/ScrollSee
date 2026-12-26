@@ -38,7 +38,6 @@ struct Editor: View {
     @State private var share: UIImage?
     @State private var message: String?
     @State private var failed: String?
-    @State private var canStack = false
     @State private var confirm = false
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -54,12 +53,6 @@ struct Editor: View {
                     ContentUnavailableView(
                         "无法完成拼接", systemImage: "rectangle.on.rectangle.slash",
                         description: Text(failed))
-                    if canStack {
-                        Button("按顺序直接拼接") {
-                            cleanup.stackPhotos = true
-                        }.buttonStyle(.borderedProminent)
-                        Text("保留每张图片的完整内容，不自动去重。").font(.footnote).foregroundStyle(.secondary)
-                    }
                     Button("重试") { Task { await render() } }
                 } else if let result {
                     preview(result)
@@ -68,7 +61,12 @@ struct Editor: View {
                         .padding(.horizontal, 18).padding(.vertical, 12)
                         .background(Color.page)
                     if skipped > 0 {
-                        Text("有 \(skipped) 帧未匹配，请检查首尾及接缝。").font(.caption).foregroundStyle(.orange)
+                        if case .photos = source {
+                            Text("有 \(skipped) 处按原图直接拼接，已保留重复内容。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("有 \(skipped) 帧未匹配，请检查首尾及接缝。").font(.caption).foregroundStyle(.orange)
+                        }
                     }
                     controls
                     Divider()
@@ -168,8 +166,8 @@ struct Editor: View {
         VStack(spacing: 12) {
             switch tool {
             case .clean:
-                if cleanup.stackPhotos {
-                    Text("已按顺序拼接，未去重或消除遮挡。").font(.footnote).foregroundStyle(.secondary)
+                if case .photos(let images) = source, skipped == images.count - 1 {
+                    Text("没有可用于消除遮挡的重叠区域。").font(.footnote).foregroundStyle(.secondary)
                 } else {
                     HStack {
                         Toggle("滚动条", isOn: $cleanup.bar)
@@ -220,7 +218,6 @@ struct Editor: View {
 
     private func render() async {
         working = true
-        canStack = false
         failed = nil
         result = nil
         do {
@@ -230,11 +227,6 @@ struct Editor: View {
             skipped = count
         } catch {
             if Task.isCancelled { return }
-            if case .photos(let images) = source, images.count > 1, !cleanup.stackPhotos,
-                (error as? StitchError) == .overlap
-            {
-                canStack = true
-            }
             failed = error.localizedDescription
         }
         working = false

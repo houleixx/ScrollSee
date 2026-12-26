@@ -31,21 +31,16 @@ enum Source: Sendable {
         var total = 0
         var dropped = 0
         var pending: Frame?
-        func consume(_ frame: Frame, video: Bool) throws {
+        func consumeVideo(_ frame: Frame) throws {
             try Task.checkCancellation()
             total += 1
             let before = stitch.skipped
             let count = stitch.matches
-            try stitch.append(frame, minimumShift: video ? frame.height / 7 : 2)
-            if !video, total > 1, count == stitch.matches, before == stitch.skipped {
-                // A contained or repeated image must not silently disappear from an ordered selection.
-                throw StitchError.overlap
-            }
-            if video, before == stitch.skipped {
+            try stitch.append(frame, minimumShift: frame.height / 7)
+            if before == stitch.skipped {
                 pending = count == stitch.matches ? frame : nil
             }
             if stitch.skipped > before {
-                guard video else { throw StitchError.overlap }
                 // Skip the control centre and transitions at the start of a recording.
                 if stitch.matches == 0 {
                     stitch = Stitcher(options)
@@ -69,13 +64,30 @@ enum Source: Sendable {
         }
         switch self {
         case .photos(let images):
-            let width = try images.map(photoWidth).min()
-            for data in images { try autoreleasepool { try consume(decode(data, width: width), video: false) } }
+            guard let width = try images.map(photoWidth).min() else { throw StitchError.unreadable }
+            func join(at width: Int) throws -> (CGImage, Int) {
+                var photos = Stitcher(options)
+                for data in images {
+                    try Task.checkCancellation()
+                    try autoreleasepool { try photos.appendPhoto(decode(data, width: width)) }
+                }
+                return (try photos.image(), photos.skipped)
+            }
+            do {
+                return try join(at: width)
+            } catch StitchError.limit {
+                // Preserve every selected photo when a long stack exceeds the canvas budget.
+                let rows = images.count * 2000
+                let scale = min(15980 / Double(rows), sqrt(13_980_000 / Double(rows * width)))
+                let smaller = Int(Double(width) * scale)
+                guard smaller >= 64, smaller < width else { throw StitchError.limit }
+                return try join(at: smaller)
+            }
         case .recording(let directory):
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
             for url in files {
-                try autoreleasepool { try consume(decode(Data(contentsOf: url)), video: true) }
+                try autoreleasepool { try consumeVideo(decode(Data(contentsOf: url))) }
             }
         case .movie(let url):
             let asset = AVURLAsset(url: url)
@@ -110,7 +122,7 @@ enum Source: Sendable {
                     guard let image = context.createCGImage(scaled, from: scaled.extent) else {
                         throw StitchError.unreadable
                     }
-                    try consume(Frame(image), video: true)
+                    try consumeVideo(Frame(image))
                 }
             }
             guard reader.status == .completed else { throw reader.error ?? StitchError.unreadable }

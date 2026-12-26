@@ -136,10 +136,8 @@
         let first = try #require(screenshot(0).cropping(to: CGRect(x: 0, y: 0, width: 390, height: 200)))
         let input = try [encoded(first), encoded(screenshot(720), scale: 2)]
         let source = Source.photos(input)
-        await #expect(throws: StitchError.overlap) {
-            _ = try await source.render(Cleanup())
-        }
-        let (result, _) = try await source.render(Cleanup(stackPhotos: true))
+        let (result, direct) = try await source.render(Cleanup())
+        #expect(direct == 1)
         #expect(result.width == 390)
         #expect(result.height == 1044)
     }
@@ -149,5 +147,27 @@
         let input = try [encoded(first), encoded(screenshot(180)), encoded(screenshot(390))]
         let (result, _) = try await Source.photos(input).render(Cleanup())
         #expect(result.height == 1234)
+    }
+
+    @Test(arguments: [0, 1, 210])
+    func orderedPhotos(shift: Int) async throws {
+        let first = try encoded(screenshot(0))
+        let second = shift == 0 ? first : try encoded(screenshot(shift))
+        let (result, direct) = try await Source.photos([first, second]).render(Cleanup())
+        #expect(result.height == (shift == 0 ? 1688 : 844 + shift))
+        #expect(direct == (shift == 0 ? 1 : 0))
+    }
+    @Test func duplicateBetweenOverlaps() async throws {
+        let input = try [0, 210, 210, 410].map { try encoded(screenshot($0)) }
+        let (result, direct) = try await Source.photos(input).render(Cleanup())
+        #expect(result.height == 844 * 2 + 410)
+        #expect(direct == 1)
+    }
+    @Test func fullSelectionOfDuplicates() async throws {
+        let photo = try encoded(screenshot(0), scale: 2)
+        let (result, direct) = try await Source.photos(Array(repeating: photo, count: 12)).render(Cleanup())
+        #expect(result.height <= 16000)
+        #expect(result.height % 12 == 0)
+        #expect(direct == 11)
     }
 #endif

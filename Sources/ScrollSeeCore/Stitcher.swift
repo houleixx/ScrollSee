@@ -12,7 +12,6 @@ enum StitchError: String, LocalizedError {
 struct Cleanup: Equatable, Sendable {
     var bar = true
     var dot = true
-    var stackPhotos = false
 }
 
 struct Stitcher {
@@ -72,6 +71,26 @@ struct Stitcher {
         return minimum < 160 ? shift : nil
     }
 
+    // Photo selections are intentional. Keep every image even if there is no
+    // measurable motion. Video samples, in contrast, often contain idle frames.
+    mutating func appendPhoto(_ frame: Frame) throws {
+        let count = matches
+        let before = skipped
+        let first = previous == nil
+        try append(frame, minimumShift: 1)
+        guard !first, matches == count else { return }
+
+        let w = frame.width
+        guard canvas.count + frame.pixels.count <= min(14_000_000, 16000 * w) else {
+            throw StitchError.limit
+        }
+        canvas.append(contentsOf: frame.pixels)
+        previous = frame
+        signature = frame.signature
+        masks = frame.overlays(cleanup)
+        skipped = before + 1
+    }
+
     mutating func append(_ frame: Frame, minimumShift: Int = 2) throws {
         let w = frame.width
         let h = frame.height
@@ -83,13 +102,6 @@ struct Stitcher {
             return
         }
         guard old.width == w else { throw StitchError.size }
-        if cleanup.stackPhotos {
-            guard canvas.count + h * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
-            canvas.append(contentsOf: frame.pixels)
-            previous = frame
-            matches += 1
-            return
-        }
         let next = frame.signature
         guard let dy = offset(next, oldHeight: old.height, newHeight: h) else {
             skipped += 1
