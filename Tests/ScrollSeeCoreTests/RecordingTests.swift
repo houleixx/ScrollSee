@@ -148,6 +148,41 @@
         return data as Data
     }
 
+    @Test func nativeResolutionRecording() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let data = try encoded(screenshot(0), scale: 3)
+        try data.write(to: folder.appendingPathComponent("0000.png"))
+        let (single, _) = try await Source.recording(folder).render(Cleanup(bar: false, dot: false))
+        #expect(single.width == 1170)
+        #expect(single.height == 2532)
+
+        // Pixels outside the cleaned status bar must survive decoding and stitching.
+        let src = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let decoded = try #require(CGImageSourceCreateImageAtIndex(src, 0, nil))
+        let original = try Frame(decoded)
+        let result = try Frame(single)
+        let rows = (300 * original.width)..<(600 * original.width)
+        #expect(result.pixels[rows].elementsEqual(original.pixels[rows]))
+
+        try encoded(screenshot(210), scale: 3)
+            .write(to: folder.appendingPathComponent("0001.png"))
+        let (joined, skipped) = try await Source.recording(folder).render(Cleanup())
+        #expect(joined.width == 1170)
+        #expect(abs(joined.height - 3162) <= 3)
+        #expect(skipped == 0)
+    }
+
+    @Test func nativeResolutionPhotos() async throws {
+        let photos = try [0, 210].map { try encoded(screenshot($0), scale: 3) }
+        let (joined, skipped) = try await Source.photos(photos).render(Cleanup())
+        #expect(joined.width == 1170)
+        #expect(abs(joined.height - 3162) <= 3)
+        #expect(skipped == 0)
+    }
+
     @Test(arguments: [0, 1, 80])
     func croppedScreens(trim: Int) async throws {
         let first = try encoded(screenshot(0))

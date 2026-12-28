@@ -9,7 +9,7 @@ struct Frame {
     init(_ image: CGImage, targetWidth: Int? = nil, targetHeight: Int? = nil) throws {
         width = targetWidth ?? image.width
         height = targetHeight ?? Int((Double(image.height) * Double(width) / Double(image.width)).rounded())
-        guard width >= 64, height >= 16, height <= 16000, width * height <= 12_000_000 else {
+        guard width >= 64, width <= 16000, height >= 16, height <= 16000, width * height <= 12_000_000 else {
             throw StitchError.size
         }
         pixels = Array(repeating: 0, count: width * height)
@@ -22,24 +22,31 @@ struct Frame {
                     bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
             else { throw StitchError.unreadable }
-            ctx.interpolationQuality = .high
+            ctx.interpolationQuality = image.width == w && image.height == h ? .none : .high
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
     }
 
     func gray(_ x: Int, _ y: Int) -> Int {
-        let p = pixels[y * width + x]
-        return (Int(p & 255) + 2 * Int((p >> 8) & 255) + Int((p >> 16) & 255)) / 4
+        Self.luminance(pixels[y * width + x])
+    }
+
+    @inline(__always) private static func luminance(_ p: UInt32) -> Int {
+        (Int(p & 255) + 2 * Int((p >> 8) & 255) + Int((p >> 16) & 255)) / 4
     }
 
     // Sample central columns only, leaving room for floating controls on either side.
+    // Precompute the columns and access each row once (the resulting signature is unchanged).
     var signature: [Int] {
+        let columns = (0..<16).map { width * (5 + $0) / 25 }
         var rows = [Int]()
         rows.reserveCapacity(height * 16)
         for y in 0..<height {
-            for i in 0..<16 {
-                let x = width * (5 + i) / 25
-                rows.append((gray(x - 1, y) + gray(x, y) + gray(x + 1, y)) / 3)
+            let base = y * width
+            for x in columns {
+                let i = base + x
+                rows.append((Self.luminance(pixels[i - 1]) + Self.luminance(pixels[i])
+                    + Self.luminance(pixels[i + 1])) / 3)
             }
         }
         return rows

@@ -18,7 +18,7 @@ xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/
 xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build
 ```
 
-前两项验证合成数据、中文 JPEG 帧及可选的独立解码结果。第三项额外运行应用实际使用的 AVFoundation 视频导入。最后两项只编译，不安装或运行应用。
+前两项验证合成数据、旧 JPEG 帧、原始分辨率 PNG 帧（1170×2532）与相册截图拼接及可选的独立解码结果。第三项额外运行应用实际使用的 AVFoundation 视频导入。最后两项只编译，不安装或运行应用。
 
 ### 首次启动测试
 
@@ -37,5 +37,5 @@ test -d "$group" && SCROLLSEE_SAMPLE_DIR="$group/$(uuidgen).ready" swift test --
 
 - 在控制中心选择 ScrollSee，完成一次跨应用录制。分别检查点击通知和主动回到首页时的预览。
 - 在浅色和深色页面测试有无辅助触控的情况，检查接缝、重复文字和首尾内容。
-- 导入一段真实 iPhone 录屏，确认方向、画质、长度及内存占用。
+- 导入一段真实 iPhone 录屏，确认方向、画质、长度及内存占用；比较采集帧和保存/分享 PNG 的像素宽度，测量采集帧写入时间、拼接耗时及峰值内存，检查录屏是否因扩展资源限制中断。
 - 对同一张长图做裁剪、遮挡、标注，核对保存到相册、复制和微信分享的结果。拒绝相册或通知权限后，其他入口应仍可用。

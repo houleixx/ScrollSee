@@ -44,7 +44,7 @@ struct CaptureMotion {
             return true
         }
         paused = seconds - lastMovement >= Self.idleSeconds
-        // Avoid a sequence of identical JPEGs for a recording that never scrolls.
+        // Avoid a sequence of identical frames for a recording that never scrolls.
         return !paused && sample != reference
     }
 
@@ -111,7 +111,7 @@ struct CaptureMotion {
     }
 }
 
-/// All access, including the final JPEG write and manual finish, runs on this queue.
+/// All access, including the final frame write and manual finish, runs on this queue.
 /// ReplayKit may stop delivering buffers entirely when the display is static.
 final class CaptureDeadline {
     let queue = DispatchQueue(label: "ScrollSee.capture", qos: .userInitiated)

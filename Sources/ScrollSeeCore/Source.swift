@@ -45,16 +45,25 @@ enum Source: Sendable {
             if options.homeIndicator { frame.removeHomeIndicator() }
             return frame
         }
-        func decode(_ data: Data) throws -> Frame {
-            guard let src = CGImageSourceCreateWithData(data as CFData, nil),
-                let image = CGImageSourceCreateThumbnailAtIndex(
-                    src, 0,
-                    [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 2000,
-                    ] as CFDictionary)
+        func decode(_ url: URL) throws -> Frame {
+            // Capture frames are already in screen orientation. Decode the file
+            // directly at full resolution, including older JPEG recordings.
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                let info = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                let w = info[kCGImagePropertyPixelWidth] as? Int,
+                let h = info[kCGImagePropertyPixelHeight] as? Int
             else { throw StitchError.unreadable }
+            guard w > 0, h > 0, w <= 16000, h <= 16000, w <= 12_000_000 / h
+            else { throw StitchError.size }
+            let orientation = info[kCGImagePropertyOrientation] as? Int ?? 1
+            let image = orientation == 1
+                ? CGImageSourceCreateImageAtIndex(src, 0, nil)
+                : CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: max(w, h),
+                ] as CFDictionary)
+            guard let image else { throw StitchError.unreadable }
             return try prepare(image)
         }
         switch self {
@@ -63,10 +72,11 @@ enum Source: Sendable {
             return (try strip.image(), strip.unmatched, [])
         case .recording(let directory):
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
+                .filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
+                .sorted { $0.path < $1.path }
             for (index, url) in files.enumerated() {
                 try autoreleasepool {
-                    let frame = try decode(Data(contentsOf: url))
+                    let frame = try decode(url)
                     if index == 0, options.dot, files.count >= 3 {
                         let count = min(9, files.count)
                         let samples = try (0..<count).compactMap { i -> Frame? in
@@ -113,9 +123,12 @@ enum Source: Sendable {
                 last = time
                 try autoreleasepool {
                     let original = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
-                    let scale = min(1, 900 / original.extent.width, 2000 / original.extent.height)
-                    let scaled = original.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                    guard let image = context.createCGImage(scaled, from: scaled.extent) else {
+                    let extent = original.extent.integral
+                    guard extent.width > 0, extent.height > 0,
+                        extent.width <= 16000, extent.height <= 16000,
+                        extent.width * extent.height <= 12_000_000
+                    else { throw StitchError.size }
+                    guard let image = context.createCGImage(original, from: extent) else {
                         throw StitchError.unreadable
                     }
                     try consumeVideo(prepare(image))
