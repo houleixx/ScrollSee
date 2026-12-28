@@ -62,7 +62,7 @@ struct Editor: View {
                     Button("重试") { Task { await render() } }
                 } else if let result {
                     preview(result)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14))
                         .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(Color.page)
