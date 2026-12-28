@@ -137,3 +137,22 @@ func translucentDotWithShadow(right: Bool, dark: Bool) throws {
     }
     #expect(clean.gray(x, 320) == expected.gray(x, 320))
 }
+
+@Test func reviewOnlyUncertainJoinsAndUnresolvedTail() throws {
+    var stitch = Stitcher()
+    var unrelated = try sample(0)
+    unrelated.pixels = Array(repeating: 0, count: unrelated.pixels.count)
+    try stitch.append(sample(0))
+    try stitch.append(sample(70))
+    for _ in 0..<3 { try stitch.append(unrelated) }
+    #expect(stitch.skipped == 3)
+    try stitch.append(sample(150))
+    #expect(stitch.reviewRows.isEmpty)
+    try stitch.append(unrelated)
+    try stitch.append(sample(400))
+    #expect(stitch.reviewRows == [515])
+    try stitch.append(unrelated)
+    #expect(stitch.reviewRows == [515])
+    try stitch.append(unrelated)
+    #expect(stitch.reviewRows == [515, 879])
+}

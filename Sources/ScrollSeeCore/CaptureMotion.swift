@@ -27,7 +27,8 @@ struct CaptureMotion {
             } else if !reference.isEmpty && (seconds < lastMovement || sceneReplaced(sample)) {
                 sceneChanged = true
                 displacement = 0
-                confirmed = false
+                // A fast flick or a large refresh can look like a new scene.
+                // Keep the existing deadline until another scroll extends it.
             }
             reference = sample
             lastMovement = seconds
@@ -53,7 +54,10 @@ struct CaptureMotion {
     // A page change or the dismissal of Control Centre should not start the countdown.
     // Search both scroll directions and compare each shift with the stationary error.
     private func verticalShift(_ sample: [UInt8]) -> Int? {
-        for distance in 1...86 {
+        // A smooth page can match several nearby offsets. Taking the first
+        // acceptable one underestimates a short swipe and never arms the timer.
+        var best: (shift: Int, error: Double)?
+        for distance in 1...104 {
             for shift in [distance, -distance] {
                 let lower = max(24, 24 - shift)
                 let upper = min(168, 168 - shift)
@@ -69,10 +73,14 @@ struct CaptureMotion {
                 }
                 let span = upper - lower
                 if stationary > span * 4 && aligned < span * 45 && aligned * 4 < stationary * 3 &&
-                    (detail > span * 3 || aligned < span * 2) { return shift }
+                    (detail > span * 3 || aligned < span * 2) {
+                    if aligned == 0 { return shift }
+                    let error = Double(aligned) / Double(span)
+                    if error < (best?.error ?? .infinity) { best = (shift, error) }
+                }
             }
         }
-        return nil
+        return best?.shift
     }
 
     private func moved(_ sample: [UInt8]) -> Bool {

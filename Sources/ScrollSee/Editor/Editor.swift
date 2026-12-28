@@ -1,4 +1,5 @@
 import Photos
+import OSLog
 import SwiftUI
 
 private struct Mark {
@@ -33,6 +34,8 @@ struct Editor: View {
     @State private var joining = false
     @State private var result: UIImage?
     @State private var skipped = 0
+    @State private var reviewRows = [Int]()
+    @State private var reviewIndex = 0
     @State private var working = true
     @State private var tool: Tool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -67,20 +70,31 @@ struct Editor: View {
                             .controlSize(.large)
                     }
                 } else if let result {
-                    preview(result)
-                        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14))
-                        .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Color.page)
-                    if let strip, strip.duplicates > 0 {
-                        Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if skipped > 0 && manualCuts == nil {
-                        if case .photos = source {
+                    ScrollViewReader { reader in
+                        preview(result)
+                            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14))
+                            .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(Color.page)
+                        if let strip, strip.duplicates > 0 {
+                            Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if strip != nil, skipped > 0, manualCuts == nil {
                             Text("有 \(skipped) 处未识别重叠，可点「接缝」手动调整。")
                                 .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text("有 \(skipped) 帧未匹配，请检查首尾及接缝。").font(.caption).foregroundStyle(.orange)
+                        } else if !reviewRows.isEmpty, tool == nil || tool == .clean {
+                            Button {
+                                let row = reviewRows[reviewIndex]
+                                withAnimation(reduceMotion ? nil : .easeInOut) {
+                                    reader.scrollTo(row, anchor: .center)
+                                }
+                                reviewIndex = (reviewIndex + 1) % reviewRows.count
+                            } label: {
+                                Label("部分内容可能缺失，请检查长图", systemImage: "exclamationmark.triangle")
+                                Text(reviewRows.count > 1 ? "定位 \(reviewIndex + 1)/\(reviewRows.count)" : "定位")
+                                    .bold()
+                            }
+                            .font(.caption).padding(.vertical, 8)
                         }
                     }
                     Divider()
@@ -199,7 +213,28 @@ struct Editor: View {
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
             } else {
                 ScrollView([.horizontal, .vertical]) {
-                    content.frame(minHeight: proxy.size.height)
+                    content
+                        .overlay(alignment: .topTrailing) {
+                            if !drawing {
+                                ForEach(reviewRows, id: \.self) { row in
+                                    let y = height * CGFloat(row) / image.size.height
+                                    VStack(spacing: 0) {
+                                        Color.clear.frame(height: max(0, min(height - 44, y - 22)))
+                                            .allowsHitTesting(false)
+                                        Button {
+                                            message = row == Int(image.size.height) - 1
+                                                ? "请确认长图末尾是否完整。" : "请检查标记附近是否有漏行或重复内容。"
+                                        } label: {
+                                            Image(systemName: "exclamationmark.circle.fill")
+                                                .symbolRenderingMode(.palette).foregroundStyle(.white, .orange)
+                                                .font(.title2).frame(width: 44, height: 44)
+                                        }
+                                        .accessibilityLabel("检查此处内容").id(row)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(minHeight: proxy.size.height)
                 }
                 .scrollDisabled(drawing)
                 .simultaneousGesture(
@@ -311,10 +346,14 @@ struct Editor: View {
                 result = UIImage(cgImage: image)
                 skipped = prepared.unmatched
             } else {
-                let (image, count) = try await source.render(cleanup)
+                let (image, count, rows) = try await source.renderForReview(cleanup)
                 try Task.checkCancellation()
                 result = UIImage(cgImage: image)
-                skipped = count
+                reviewRows = rows
+                reviewIndex = 0
+                #if DEBUG
+                Logger().debug("Unmatched capture frames: \(count)")
+                #endif
             }
         } catch {
             if Task.isCancelled { return }

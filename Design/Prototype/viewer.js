@@ -100,6 +100,10 @@ document.addEventListener('click',e=>{
     tiles.forEach((tile,j)=>{tile.classList.toggle('sel',chosen.includes(j));tile.querySelector('em').textContent=chosen.includes(j)?chosen.indexOf(j)+1:''})
     let add=document.querySelector('.add');add.disabled=!chosen.length;add.textContent='添加 ('+chosen.length+')';return
  }
+ if(a?.hasAttribute('data-review')){
+    document.querySelector('.reviewPin').scrollIntoView({block:'center',behavior:'smooth'})
+    return
+ }
  if(a?.hasAttribute('data-clean')){
     const on=a.getAttribute('aria-checked')==='true'
     a.setAttribute('aria-checked',String(!on));document.querySelector('.a'+a.dataset.clean).hidden=!on;return

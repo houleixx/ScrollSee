@@ -1,5 +1,6 @@
 import CoreImage
 import ReplayKit
+import OSLog
 import UniformTypeIdentifiers
 import UserNotifications
 
@@ -71,7 +72,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 of: frame.transformed(by: CGAffineTransform(scaleX: scale, y: scale)),
                 to: url, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:])
             count += 1
-            if motion.sceneChanged { deadline.cancel() }
             if motion.shouldRestartDeadline {
                 deadline.restart { [weak self] in self?.complete(automatic: true) }
             }
@@ -94,12 +94,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
             try FileManager.default.moveItem(
                 at: directory, to: directory.deletingPathExtension().appendingPathExtension("ready"))
             let message = UNMutableNotificationContent()
-            message.title = "滚动截图已采集"
-            message.body = automatic ? "轻点打开长图预览。请点红色录制标记结束系统录屏。" : "轻点以拼接和编辑长图"
+            message.title = automatic ? "已停止采集" : "滚动截图已采集"
+            message.body = automatic ? "轻点查看长图。系统录屏仍在运行，请点红色标记结束。" : "轻点以拼接和编辑长图"
             UNUserNotificationCenter.current().add(
                 UNNotificationRequest(
                     identifier: directory.lastPathComponent,
-                    content: message, trigger: nil), withCompletionHandler: nil)
+                    content: message, trigger: nil)
+            ) { error in
+                if let error {
+                    Logger().error("Capture notification failed: \((error as NSError).code)")
+                } else {
+                    Logger().debug("Capture notification submitted")
+                }
+            }
         } catch { fail(error.localizedDescription) }
     }
 

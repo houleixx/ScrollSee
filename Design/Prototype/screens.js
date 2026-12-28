@@ -76,13 +76,13 @@ function editor(n=20){
  '<div class="drawBar"><span>拖动框选'+(active===24?'隐私信息':'重点内容')+'</span>'+b(26,icon('Undo2'),'round')+b(25,icon('Redo2'),'round')+'</div><small class="tip">再点当前工具可滚动长图。</small>'
  return `<div class="editor">${nav('长图预览',b(29,'关闭'),'<div class="exportIcons">'+(n===22?round(20,'MoveHorizontal'):'')+b(32,icon('Copy',20),'round copyImage')+b(33,icon('Share',20),'round shareImage')+'</div>')}
  <div class="canvas ${n===22?'zoom':''} ${[24,25,26].includes(n)?'draw':''} ${n===23?'crop':''}" data-mode="${active||0}">
- <div class="scroll">${n===52?'<div class="panorama">'+scene(0)+scene(1)+'</div>':article()}</div>
+ <div class="scroll">${n===52?'<div class="panorama">'+scene(0)+scene(1)+'</div>':article()}${n===28?'<button class="reviewPin" data-review aria-label="检查此处内容">!</button>':''}</div>
  ${[0,1].map(i=>'<div class="artifact a'+i+'" '+(n===21&&i===0?'':'hidden')+'></div>').join('')}
  ${[24,25,26].includes(n)?'<div class="coverMark"></div>':''}
  ${n===25?'<div class="redMark"></div>':''}
  ${n===23?'<div class="cropTop"><button class="snip" aria-label="顶部剪刀">'+icon('Scissors')+'</button></div><div class="cropBottom"><button class="snip" aria-label="底部剪刀">'+icon('Scissors')+'</button></div>':''}
  </div>
- ${n===27||n===28?'<div class="flag">'+icon('Info',16)+(n===27?'已移除 1 张重复截图。':'有 3 帧未匹配，请检查首尾及接缝。')+'</div>':''}
+ ${n===27||n===28?'<div class="flag">'+icon('Info',16)+(n===27?'已移除 1 张重复截图。':'<button data-review>部分内容可能缺失，请检查长图　<b>定位</b></button>')+'</div>':''}
  <div class="panel">${adjust}<div class="tools">${[50,52].includes(n)?b(n+1,icon('Columns2')+'接缝'):''}${modes.map((m,i)=>b(active===m?20:m,icon(['WandSparkles','Scissors','RectangleHorizontal','PencilLine'][i],22)+['消除','裁剪','遮挡','标注'][i],active===m?'active':'')).join('')}${b(30,'保存','cta')}</div></div></div>`
 }
 function external(n){

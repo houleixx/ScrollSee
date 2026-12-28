@@ -22,6 +22,12 @@ struct Stitcher {
     private var canvas = [UInt32]()
     private(set) var matches = 0
     private(set) var skipped = 0
+    private var consecutiveMisses = 0
+    private var uncertainSeams = [Int]()
+    var reviewRows: [Int] {
+        guard consecutiveMisses >= 2, let previous else { return uncertainSeams }
+        return uncertainSeams + [canvas.count / previous.width - 1]
+    }
     let cleanup: Cleanup
 
     init(_ cleanup: Cleanup = Cleanup()) { self.cleanup = cleanup }
@@ -72,7 +78,7 @@ struct Stitcher {
         return minimum < 160 ? shift : nil
     }
 
-    mutating func append(_ frame: Frame, minimumShift: Int = 2) throws {
+    mutating func append(_ frame: Frame, minimumShift: Int = 2, flushingPending: Bool = false) throws {
         let w = frame.width
         let h = frame.height
         guard let old = previous else {
@@ -86,14 +92,21 @@ struct Stitcher {
         let next = frame.signature
         guard let dy = Self.offset(signature, next, oldHeight: old.height, newHeight: h) else {
             skipped += 1
+            consecutiveMisses += 1
             return
         }
+        // The final buffered frame precedes any trailing misses.
+        let recovered = !flushingPending && consecutiveMisses > 0
+        if !flushingPending { consecutiveMisses = 0 }
         let added = dy + h - old.height
         guard added > 0, dy >= minimumShift || h != old.height else { return }
         guard canvas.count + added * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
         let newMasks = frame.overlays(cleanup)
         let base = canvas.count / w - old.height
         let seam = (old.height + dy) / 2
+        // Ignore isolated misses bridged by a good overlap. Flag large jumps
+        // after a miss, where little shared content remains to verify the join.
+        if recovered && dy >= h / 2 { uncertainSeams.append(base + seam) }
         canvas.removeLast((old.height - seam) * w)
         canvas.append(contentsOf: frame.pixels[((seam - dy) * w)...])
         Self.repair(old, frame, masks: masks, newMasks: newMasks, dy: dy) { first, index, pixel in

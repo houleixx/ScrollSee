@@ -59,7 +59,7 @@ import Testing
     #expect(!gate.scrolled)
 }
 
-@Test func countdownRequiresTravelAndCancelsOnSceneChange() {
+@Test func countdownRequiresTravelAndSurvivesSceneChange() {
     var motion = CaptureMotion()
     func page(_ offset: Int) -> [UInt8] {
         (0..<(48 * 192)).map { i in
@@ -74,7 +74,24 @@ import Testing
     _ = motion.shouldWrite([UInt8](repeating: 255, count: 48 * 192), at: 2)
     #expect(motion.sceneChanged)
     #expect(!motion.shouldRestartDeadline)
+    #expect(motion.confirmed)
     _ = motion.shouldWrite(page(0), at: 3)
     _ = motion.shouldWrite(page(1), at: 3.2)
+    #expect(motion.shouldRestartDeadline)
+}
+
+@Test func shortSwipeAcrossSmoothContentArmsDeadline() {
+    func sample(_ offset: Int) -> [UInt8] {
+        (0..<(48 * 192)).map { index in
+            let y = index / 48 + offset
+            return UInt8(110 + 64 * sin(Double(y) * 0.08) + Double(index % 48))
+        }
+    }
+    var motion = CaptureMotion()
+    _ = motion.shouldWrite(sample(0), at: 0)
+    _ = motion.shouldWrite(sample(9), at: 0.2)
+    #expect(motion.shouldRestartDeadline)
+    _ = motion.shouldWrite(sample(9), at: 2.3)
+    #expect(motion.paused)
     #expect(!motion.shouldRestartDeadline)
 }

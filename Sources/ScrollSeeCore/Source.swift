@@ -15,6 +15,13 @@ enum Source: Sendable {
     }
 
     @concurrent func render(_ options: Cleanup) async throws -> (CGImage, Int) {
+        let result = try await renderForReview(options)
+        return (result.image, result.skipped)
+    }
+
+    @concurrent func renderForReview(_ options: Cleanup) async throws -> (
+        image: CGImage, skipped: Int, reviewRows: [Int]
+    ) {
         var stitch = Stitcher(options)
         var total = 0
         var dropped = 0
@@ -59,7 +66,7 @@ enum Source: Sendable {
         switch self {
         case .photos(let data, let direction):
             let strip = try PhotoStrip(data, direction: direction, cleanup: options)
-            return (try strip.image(), strip.unmatched)
+            return (try strip.image(), strip.unmatched, [])
         case .recording(let directory):
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
@@ -107,9 +114,9 @@ enum Source: Sendable {
         if let pending {
             // A tiny drift in the last frame alone does not establish a scrolling page.
             let minimum = stitch.matches == 0 ? max(3, pending.height / 100) : 2
-            try stitch.append(pending, minimumShift: minimum)
+            try stitch.append(pending, minimumShift: minimum, flushingPending: true)
         }
         guard total == 1 || stitch.matches > 0 else { throw StitchError.overlap }
-        return (try stitch.image(), stitch.skipped + dropped)
+        return (try stitch.image(), stitch.skipped + dropped, stitch.reviewRows)
     }
 }

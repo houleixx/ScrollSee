@@ -45,8 +45,9 @@ struct Home: View {
                             Button {
                                 Task { await checkNotifications(fromButton: true) }
                             } label: {
-                                Image(systemName: "bell.badge").font(.title3)
-                                    .frame(width: 44, height: 44).background(.background, in: Circle())
+                                Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
+                                    .fixedSize().padding(.horizontal, 8)
+                                    .frame(minHeight: 44).background(.background, in: Capsule())
                             }.accessibilityLabel("开启完成通知")
                         }
                     }
@@ -251,6 +252,7 @@ struct Home: View {
             notified = (try? await center.requestAuthorization(options: [.alert])) == true
         } else {
             notified = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
+                && settings.alertStyle != .none
             if fromButton && !notified, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                 await UIApplication.shared.open(url)
             }
