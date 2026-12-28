@@ -356,10 +356,20 @@ private struct RecentRow: View {
     let delete: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var inset: CGFloat = 0
-    @State private var bounce = 0
+    @State private var scrollX: CGFloat = 0
     private let buttonWidth: CGFloat = 78
     private let spacing: CGFloat = 10
+
+    private var travel: CGFloat { buttonWidth + spacing }
+    private var inset: CGFloat { min(travel, max(0, -scrollX)) }
+
+    // Use the native scroll spring for the whole row, including the button.
+    // Limit the excursion to less than the 20-point page margin.
+    private var rowOffset: CGFloat {
+        guard !reduceMotion else { return 0 }
+        let excess = scrollX + inset
+        return 18 * excess / (18 + abs(excess))
+    }
 
     private struct Snap: ScrollTargetBehavior {
         func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
@@ -373,6 +383,8 @@ private struct RecentRow: View {
             ScrollView(.horizontal) {
                 HStack(spacing: spacing) {
                     entry
+                        // Cancel the card's own overshoot before moving the entire row.
+                        .offset(x: -scrollX - inset)
                         .padding(.leading, inset)
                         .containerRelativeFrame(.horizontal)
                         .id(item.id)
@@ -380,12 +392,7 @@ private struct RecentRow: View {
                             GeometryReader { geometry in
                                 let offset = geometry.frame(in: .scrollView(axis: .horizontal)).minX
                                 Color.clear.onChange(of: offset) { previous, position in
-                                    // Keep the thumbnail and date inside the card as the action slides in.
-                                    let travel = buttonWidth + spacing
-                                    inset = min(travel, max(0, -position))
-                                    if !reduceMotion && inset >= travel - 0.5 && -previous < travel - 0.5 {
-                                        bounce += 1
-                                    }
+                                    scrollX = position
                                     if inset > travel / 2 && -previous <= travel / 2 {
                                         revealed = item.id
                                     } else if inset <= travel / 2 && revealed == item.id {
@@ -397,12 +404,6 @@ private struct RecentRow: View {
                     Color.clear.frame(width: buttonWidth).accessibilityHidden(true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .visualEffect { content, geometry in
-                    // Keep the card inside its margins during native scroll overshoot.
-                    let x = geometry.frame(in: .scrollView(axis: .horizontal)).minX
-                    let travel = buttonWidth + spacing
-                    return content.offset(x: min(0, max(-travel, x)) - x)
-                }
             }
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(Snap())
@@ -411,14 +412,15 @@ private struct RecentRow: View {
             .overlay(alignment: .trailing) {
                 if inset > spacing {
                     deleteButton
-                        .offset(x: buttonWidth + spacing - inset)
+                        .offset(x: travel - inset)
                 }
             }
             .clipped()
+            .offset(x: rowOffset)
             .onChange(of: revealed) { old, new in
                 // A right swipe already has a native snap target. Only drive the
                 // scroll position when a tap or a different row closes this one.
-                if old == item.id && new != item.id && inset > (buttonWidth + spacing) / 2 {
+                if old == item.id && new != item.id && inset > travel / 2 {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                         proxy.scrollTo(item.id, anchor: .leading)
                     }
@@ -435,13 +437,6 @@ private struct RecentRow: View {
                 .background(Color(red: 0.8, green: 0.15, blue: 0.17), in: entryShape)
                 .scaleEffect(reduceMotion ? 1 : 0.92 + 0.08 * progress, anchor: .leading)
                 .opacity(reduceMotion ? 1 : 0.65 + 0.35 * progress)
-                // Stretch into the gap only. The right margin and tap target stay fixed.
-                .keyframeAnimator(initialValue: CGFloat(1), trigger: bounce) { [reduceMotion] content, stretch in
-                    content.scaleEffect(x: reduceMotion ? 1 : stretch, y: 1, anchor: .trailing)
-                } keyframes: { _ in
-                    CubicKeyframe(1.08, duration: 0.09)
-                    SpringKeyframe(1, duration: 0.36, spring: .bouncy(duration: 0.36, extraBounce: 0.16))
-                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(HomePressStyle())
