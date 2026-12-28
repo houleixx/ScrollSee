@@ -247,14 +247,19 @@
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        try data.write(to: folder.appendingPathComponent("0000.jpg"))
+        let url = folder.appendingPathComponent("0000.jpg")
+        let jpeg = try #require(
+            CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(jpeg, try #require(ctx.makeImage()), nil)
+        try #require(CGImageDestinationFinalize(jpeg))
         for source in [Source.photos([data]), .recording(folder)] {
             let (image, _) = try await source.render(Cleanup())
             let frame = try Frame(image)
             #expect(frame.width == 390 && frame.height == 844)
-            #expect(frame.gray(195, 833) == 0)
+            #expect(frame.gray(195, 833) < 10)
+            let threshold = if case .recording = source { 235 } else { 248 }
             #expect((0..<44).allSatisfy { y in
-                (0..<44).allSatisfy { x in frame.gray(x, y) > 248 && frame.gray(389 - x, y) > 248 }
+                (0..<44).allSatisfy { x in frame.gray(x, y) > threshold && frame.gray(389 - x, y) > threshold }
             })
         }
 

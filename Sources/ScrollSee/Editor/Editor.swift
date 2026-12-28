@@ -72,7 +72,7 @@ struct Editor: View {
                 } else if let result {
                     ScrollViewReader { reader in
                         preview(result)
-                            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14))
+                            .clipped()
                             .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
                             .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(Color.page)

@@ -156,3 +156,28 @@ func translucentDotWithShadow(right: Bool, dark: Bool) throws {
     try stitch.append(unrelated)
     #expect(stitch.reviewRows == [515, 879])
 }
+
+@Test(arguments: [0, 255])
+func topCornersFollowLocalBackground(mask: Int) throws {
+    var frame = try sample(0, flat: true)
+    func color(_ gray: Int) -> UInt32 { UInt32(gray) * 0x010101 }
+    for y in 0..<44 {
+        for x in 0..<frame.width {
+            let edge = min(x, frame.width - x - 1)
+            let dx = Double(max(0, 36 - edge)) / 36
+            let dy = Double(max(0, 36 - y)) / 36
+            let outside = pow(dx, 3) + pow(dy, 3) > 1
+            let background = (x < 120 ? 35 : 168) + y
+            frame.pixels[y * frame.width + x] = color(outside ? mask : background)
+        }
+    }
+    let original = frame.pixels
+    frame.squareTopCorners()
+    for y in 0..<36 {
+        for x in 0..<36 {
+            #expect(abs(frame.gray(x, y) - (35 + y)) <= 3)
+            #expect(abs(frame.gray(239 - x, y) - (168 + y)) <= 3)
+        }
+    }
+    #expect(frame.pixels.dropFirst(36 * 240) == original.dropFirst(36 * 240))
+}
