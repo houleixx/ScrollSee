@@ -14,10 +14,10 @@ private enum Tool: String, CaseIterable {
         switch self {
         case .join: "rectangle.split.2x1"
         case .clean: "wand.and.stars"
-        case .crop: "scissors"
-        case .hide: "rectangle.fill"
+        case .crop: "crop"
+        case .hide: "rectangle.dashed"
         case .outline: "pencil.tip"
-        case .frame: "iphone"
+        case .frame: "square.on.square"
         }
     }
 }
@@ -341,51 +341,71 @@ struct Editor: View {
                     .padding(.horizontal, 6)
                     .transition(.opacity)
             }
-            HStack(spacing: 4) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                ForEach(Tool.allCases.filter {
-                    ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
-                }, id: \.self) { item in
-                    Button {
-                        if item == .join {
-                            joining = true
-                            return
-                        }
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                            draft = nil
-                            tool = tool == item ? nil : item
-                            if item == .frame { zoom = 1 }
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: item.symbol).font(.title3).frame(height: 22)
-                            Text(item.rawValue).font(.caption.weight(.medium))
-                        }
-                        .frame(width: 47, height: 48)
-                        .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
-                        .background(
-                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityAddTraits(tool == item ? .isSelected : [])
-                    .accessibilityHint(tool == item ? "收起选项，恢复滚动" : "展开选项")
-                    .accessibilityIdentifier(item == .frame ? "frameTool" : item.rawValue)
-                }
-                    }
+            HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    toolRow
+                    ScrollView(.horizontal, showsIndicators: false) { toolRow }
                 }
                 Button {
                     Task { await save(image) }
                 } label: {
-                    Text("保存").font(.headline).frame(minWidth: 44, minHeight: 28)
+                    toolLabel("保存", symbol: "square.and.arrow.down")
+                        .frame(minWidth: 54)
+                        .foregroundStyle(.white)
+                        .background(Color(red: 0, green: 0.45, blue: 0.41),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                .fixedSize(horizontal: true, vertical: false)
                 .disabled(saving)
-                .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+    }
+
+    private var toolRow: some View {
+        HStack(spacing: 2) {
+            ForEach(Tool.allCases.filter {
+                ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
+            }, id: \.self) { item in
+                let selected = tool == item
+                Button {
+                    if item == .join {
+                        joining = true
+                        return
+                    }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        draft = nil
+                        tool = selected ? nil : item
+                        if item == .frame { zoom = 1 }
+                    }
+                } label: {
+                    toolLabel(item.rawValue, symbol: item.symbol)
+                        .foregroundStyle(selected ? Color.lagoon : Color.primary.opacity(0.76))
+                        .background {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.lagoon.opacity(selected ? 0.12 : 0))
+                                .frame(maxWidth: 54)
+                        }
+                }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityHint(selected ? "收起选项，恢复滚动" : "展开选项")
+                .accessibilityIdentifier(item == .frame ? "frameTool" : item.rawValue)
             }
         }
-        .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 4)
+    }
+
+    private func toolLabel(_ title: String, symbol: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol)
+                .resizable().scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: 21, height: 21)
+            Text(title).font(.caption.weight(.medium)).fixedSize()
+        }
+        .padding(.vertical, 6)
+        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 54)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
