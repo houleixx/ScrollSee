@@ -495,11 +495,21 @@ struct Editor: View {
 
     private var watermarkOptions: some View {
         VStack(spacing: 8) {
-            Toggle("添加水印", isOn: Binding(
-                get: { watermark != nil },
-                set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
-            ))
-            .accessibilityIdentifier("watermarkEnabled")
+            HStack {
+                Text("添加水印")
+                    .onTapGesture { watermark = watermark == nil ? Watermark() : nil }
+                    .accessibilityHidden(true)
+                Spacer()
+                Toggle("添加水印", isOn: Binding(
+                    get: { watermark != nil },
+                    set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("添加水印")
+                .accessibilityIdentifier("watermarkEnabled")
+            }
             if watermark != nil {
                 TextField("水印文字", text: Binding(
                     get: { watermark?.text ?? "" },
