@@ -23,6 +23,7 @@ final class CaptureNotifications: NSObject, UIApplicationDelegate, UNUserNotific
     ) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         let request = response.notification.request
+        guard request.identifier != "notice-test" else { return }
         let id = request.content.userInfo["capture"] as? String ?? request.identifier
         await MainActor.run { requestedCapture = id }
     }

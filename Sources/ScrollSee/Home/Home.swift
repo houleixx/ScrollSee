@@ -17,6 +17,7 @@ struct Home: View {
     @State private var loading = false
     @State private var error: String?
     @State private var notified = false
+    @State private var testingNotice = false
     @State private var recording = false
     @State private var tutorial = false
     @AppStorage("lastOpenedRecording") private var lastOpenedRecording = 0.0
@@ -42,7 +43,20 @@ struct Home: View {
                             .background(.background, in: Capsule())
                             .contentShape(Capsule())
                         }.accessibilityLabel("使用教程")
-                        if !notified {
+                        if notified {
+                            Menu {
+                                Button("发送测试通知（5 秒后）", systemImage: "bell") {
+                                    Task { await testNotice() }
+                                }
+                                .disabled(testingNotice)
+                                Button("系统通知设置", systemImage: "gearshape") {
+                                    Task { await openNotificationSettings() }
+                                }
+                            } label: {
+                                Image(systemName: "bell").font(.headline)
+                                    .frame(width: 44, height: 44).background(.background, in: Circle())
+                            }.accessibilityLabel("通知")
+                        } else {
                             Button {
                                 Task { await checkNotifications(fromButton: true) }
                             } label: {
@@ -51,6 +65,10 @@ struct Home: View {
                                     .frame(minHeight: 44).background(.background, in: Capsule())
                             }.accessibilityLabel("开启完成通知")
                         }
+                    }
+                    if testingNotice {
+                        Text("测试通知将在 5 秒后发出，请切换到其他 App 查看横幅。")
+                            .font(.subheadline).foregroundStyle(Color.lagoon)
                     }
                     CaptureCard(recording: recording)
                         .onChange(of: recording) {
@@ -165,6 +183,7 @@ struct Home: View {
             Button("删除", role: .destructive) {
                 do {
                     try item.delete()
+                    clearNotices(for: item)
                     refresh()
                 } catch { self.error = error.localizedDescription }
             }
@@ -237,16 +256,46 @@ struct Home: View {
         }
     }
 
-    private func open(_ item: Recent) {
+    private func clearNotices(for item: Recent) {
+        guard case .recording = item.state.kind else { return }
+        let id = item.id.deletingPathExtension().lastPathComponent + ".pending"
+        let ids = [id, id + ".finished"]
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    private func open(_ item: Recent, automatically: Bool = false) {
         if case .recording = item.state.kind {
             lastOpenedRecording = max(lastOpenedRecording, item.state.created.timeIntervalSince1970)
             Inbox.markOpened(item.id)
-            let id = item.id.deletingPathExtension().lastPathComponent + ".pending"
-            let ids = [id, id + ".finished"]
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+            // Returning to the app can race a scheduled end-of-broadcast alert.
+            if !automatically { clearNotices(for: item) }
         }
         current = item
+    }
+
+    private func openNotificationSettings() async {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            await UIApplication.shared.open(url)
+        }
+    }
+
+    private func testNotice() async {
+        guard !testingNotice else { return }
+        testingNotice = true
+        defer { testingNotice = false }
+        let content = UNMutableNotificationContent()
+        content.title = "ScrollSee 通知测试"
+        content.body = "这是一条测试通知，无需录屏。"
+        content.interruptionLevel = .active
+        let request = UNNotificationRequest(
+            identifier: "notice-test", content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false))
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            try? await Task.sleep(for: .seconds(5))
+        } catch { self.error = error.localizedDescription }
     }
 
     private func checkNotifications(fromButton: Bool = false) async {
@@ -264,6 +313,9 @@ struct Home: View {
             summary=\(settings.scheduledDeliverySetting == .enabled)
             sound=\(settings.soundSetting == .enabled)
             delivered=\(delivered.count), pending=\(pending.count)
+            afterStop=\(delivered.contains { $0.request.identifier.hasSuffix(".finished") })
+            duringCapture=\(delivered.contains { $0.request.identifier.hasSuffix(".pending") })
+            test=\(delivered.contains { $0.request.identifier == "notice-test" })
             """
             try? summary.write(to: root.appendingPathComponent("notice-status.txt"), atomically: true, encoding: .utf8)
         }
@@ -273,9 +325,7 @@ struct Home: View {
         } else {
             notified = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
                 && settings.alertStyle != .none
-            if fromButton && !notified, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                await UIApplication.shared.open(url)
-            }
+            if fromButton && !notified { await openNotificationSettings() }
         }
     }
 
@@ -312,7 +362,7 @@ struct Home: View {
             let newest = recent.first(where: { $0.id.pathExtension == "ready" }),
             newest.state.created.timeIntervalSince1970 > lastOpenedRecording
         {
-            open(newest)
+            open(newest, automatically: true)
         }
     }
 }
