@@ -248,6 +248,7 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 }
 
 struct WebCapture: View {
+    var initialURL: URL? = nil
     let onCapture: (Recent) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = WebCaptureBrowser()
@@ -283,7 +284,7 @@ struct WebCapture: View {
                     if browser.loading { ProgressView().padding(16) }
                     if !browser.loaded && !browser.loading && browser.webView.url == nil {
                         ContentUnavailableView("网页整页截图", systemImage: "globe",
-                            description: Text("输入网址，或从 Safari 复制链接后粘贴。"))
+                            description: Text("输入网址，或从浏览器分享至 ScrollSee。"))
                             .background(Color.page)
                     }
                 }
@@ -329,6 +330,11 @@ struct WebCapture: View {
         .interactiveDismissDisabled(captureTask != nil)
         .onDisappear { captureTask?.cancel() }
         .task {
+            if let initialURL, browser.address.isEmpty {
+                browser.address = initialURL.absoluteString
+                browser.load()
+                return
+            }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-webCaptureFixture") { browser.loadFixture() }
             #endif

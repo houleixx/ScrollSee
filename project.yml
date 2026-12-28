@@ -35,6 +35,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     dependencies:
       - target: Broadcast
+      - target: Share
   Broadcast:
     type: app-extension
     platform: iOS
@@ -54,6 +55,29 @@ targets:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
           RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+  Share:
+    type: app-extension
+    platform: iOS
+    sources: [Sources/Share, Sources/Shared/Inbox.swift, Sources/ScrollSeeCore/WebLinkInbox.swift]
+    settings:
+      TARGETED_DEVICE_FAMILY: "1"
+      PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Share
+      APPLICATION_EXTENSION_API_ONLY: YES
+      SKIP_INSTALL: YES
+    info:
+      path: Config/Share-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SharedGroup: $(GROUP_ID)
+        CFBundleDisplayName: ScrollSee
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
   ScrollSeeUITests:
     type: bundle.ui-testing
     platform: iOS

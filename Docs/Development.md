@@ -39,3 +39,7 @@ test -d "$group" && SCROLLSEE_SAMPLE_DIR="$group/$(uuidgen).ready" swift test --
 - 在浅色和深色页面测试有无辅助触控的情况，检查接缝、重复文字和首尾内容。
 - 导入一段真实 iPhone 录屏，确认方向、画质、长度及内存占用；比较采集帧和保存/分享 PNG 的像素宽度，测量采集帧写入时间、拼接耗时及峰值内存，检查录屏是否因扩展资源限制中断。
 - 对同一张长图做裁剪、遮挡、标注，核对保存到相册、复制和微信分享的结果。拒绝相册或通知权限后，其他入口应仍可用。
+
+### Browser share extension
+
+The Share target (`$(APP_ID).Share`) uses the same App Group as ScrollSee and Broadcast. Enable the group on the new App ID when provisioning TestFlight/device builds. In Safari or another browser, share a web URL to ScrollSee, tap Send, then open the app. The app loads the URL via its existing web capture view; browser login cookies are not transferred. No private application-launch APIs are used.

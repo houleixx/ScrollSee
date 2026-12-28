@@ -21,6 +21,7 @@ struct Home: View {
     @State private var recording = false
     @State private var tutorial = false
     @State private var showWeb = false
+    @State private var sharedWebURL: URL?
     @State private var webResult: Recent?
     @AppStorage("lastOpenedRecording") private var lastOpenedRecording = 0.0
 
@@ -71,7 +72,7 @@ struct Home: View {
                                 }
                             }
                         Button { showWeb = true } label: {
-                            row("globe", "网页截图", "输入网址，自动截取整页")
+                            row("globe", "网页截图", "输入网址或从浏览器分享")
                         }.buttonStyle(HomePressStyle()).accessibilityIdentifier("webCapture")
                         Text("从相册导入").font(.headline).padding(.bottom, -8)
                         VStack(spacing: 10) {
@@ -165,12 +166,13 @@ struct Home: View {
             Tutorial { tutorial = false }
         }
         .fullScreenCover(isPresented: $showWeb, onDismiss: {
+            sharedWebURL = nil
             if let item = webResult {
                 webResult = nil
                 open(item)
             } else { refresh() }
         }) {
-            WebCapture { item in
+            WebCapture(initialURL: sharedWebURL) { item in
                 webResult = item
                 showWeb = false
             }
@@ -355,6 +357,12 @@ struct Home: View {
                 open(requested)
                 return
             }
+        }
+        if phase == .active, !recording, current == nil, error == nil,
+           let root = Inbox.root, let url = WebLinkInbox.take(in: root) {
+            sharedWebURL = url
+            showWeb = true
+            return
         }
         if !recording, current == nil,
             let newest = recent.first(where: { $0.id.pathExtension == "ready" }),
