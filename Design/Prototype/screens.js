@@ -69,13 +69,13 @@ function broadcast(n){
  return reader()+(n===12?dialog('屏幕录制','要停止屏幕录制吗？',[[11,'取消'],[13,'停止','danger']]):n===13?b(19,logo(46)+'<div><b>滚动截图已采集</b><small>轻点以拼接和编辑长图</small></div><small>现在</small>','notice'):'')
 }
 function editor(n=20){
- const modes=[20,23,24,25],active=n===26?24:modes.includes(n)?n:20
+ const modes=[21,23,24,25],active=n===26?24:modes.includes(n)?n:null
  const switches=['底部指示条','滚动条','小白点'].map((t,i)=>'<button class="switch" role="switch" aria-checked="'+(n!==21)+'" data-clean="'+i+'">'+t+'<i></i></button>').join('')
  const adjust=n===23?'<div class="sliders"><label>顶部<input aria-label="顶部" type="range" min="0" max="40" value="13"></label><label>底部<input aria-label="底部" type="range" min="0" max="40" value="9"></label><button data-reset>重置裁剪</button></div>':
- active===20?'<div class="toggles">'+switches+'</div><small class="tip">用相邻画面补全遮挡，效果取决于重叠范围。</small>':
- '<div class="drawBar"><span>拖动框选'+(active===24?'隐私信息':'重点内容')+'</span>'+b(26,icon('Undo2'),'round')+b(25,icon('Redo2'),'round')+'</div><small class="tip">切回「消除」可滚动长图。</small>'
- return `<div class="editor">${nav('长图预览',b(29,'关闭'),round(n===22?20:22,n===22?'MoveHorizontal':'Maximize2'))}
- <div class="canvas ${n===22?'zoom':''} ${[24,25,26].includes(n)?'draw':''} ${n===23?'crop':''}" data-mode="${active}">
+ !active?'':active===21?'<div class="toggles">'+switches+'</div><small class="tip">用相邻画面补全遮挡，效果取决于重叠范围。</small>':
+ '<div class="drawBar"><span>拖动框选'+(active===24?'隐私信息':'重点内容')+'</span>'+b(26,icon('Undo2'),'round')+b(25,icon('Redo2'),'round')+'</div><small class="tip">再点当前工具可滚动长图。</small>'
+ return `<div class="editor">${nav('长图预览',b(29,'关闭'),'<div class="exportIcons">'+(n===22?round(20,'MoveHorizontal'):'')+b(32,icon('Copy',20),'round copyImage')+b(33,icon('Share',20),'round shareImage')+'</div>')}
+ <div class="canvas ${n===22?'zoom':''} ${[24,25,26].includes(n)?'draw':''} ${n===23?'crop':''}" data-mode="${active||0}">
  <div class="scroll">${article()}${n===27?article():''}</div>
  ${[0,1,2].map(i=>'<div class="artifact a'+i+'" '+(n===21?'':'hidden')+'></div>').join('')}
  ${[24,25,26].includes(n)?'<div class="coverMark"></div>':''}
@@ -83,8 +83,7 @@ function editor(n=20){
  ${n===23?'<div class="cropTop"></div><div class="cropBottom"></div>':''}
  </div>
  ${n===27||n===28?'<div class="flag">'+icon('Info',16)+(n===27?'1 处按原图直接拼接，已保留重复内容。':'有 3 帧未匹配，请检查首尾及接缝。')+'</div>':''}
- <div class="panel">${adjust}<div class="tools">${modes.map((m,i)=>b(m,icon(['WandSparkles','Crop','RectangleHorizontal','PencilLine'][i],22)+['消除','裁剪','遮挡','标注'][i],active===m?'active':'')).join('')}</div>
- <div class="exports">${b(33,icon('Share')+'分享')}${b(32,icon('Copy')+'复制')}${b(30,icon('Download',19)+'保存','cta')}</div></div></div>`
+ <div class="panel">${adjust}<div class="tools">${modes.map((m,i)=>b(active===m?20:m,icon(['WandSparkles','Crop','RectangleHorizontal','PencilLine'][i],22)+['消除','裁剪','遮挡','标注'][i],active===m?'active':'')).join('')}${b(30,'保存','cta')}</div></div></div>`
 }
 function external(n){
  const users=['文件传输助手','山野同好会','陈晨','小林','周末徒步小组','一帆'];

@@ -29,7 +29,8 @@ struct Editor: View {
     @State private var result: UIImage?
     @State private var skipped = 0
     @State private var working = true
-    @State private var tool = Tool.clean
+    @State private var tool: Tool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var top = 0.0
     @State private var bottom = 0.0
     @State private var marks = [Mark]()
@@ -44,7 +45,7 @@ struct Editor: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 if working {
                     Spacer()
                     ProgressView("正在拼接画面…")
@@ -58,7 +59,7 @@ struct Editor: View {
                     preview(result)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(Color.page)
                     if skipped > 0 {
                         if case .photos = source {
@@ -68,21 +69,8 @@ struct Editor: View {
                             Text("有 \(skipped) 帧未匹配，请检查首尾及接缝。").font(.caption).foregroundStyle(.orange)
                         }
                     }
-                    controls
                     Divider()
-                    HStack {
-                        Button("分享", systemImage: "square.and.arrow.up") { share = export(result) }
-                        Spacer()
-                        Button("复制", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.image = export(result)
-                            message = "已复制图片"
-                        }
-                        Spacer()
-                        Button("保存", systemImage: "square.and.arrow.down") {
-                            Task { await save(result) }
-                        }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                            .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
-                    }.padding(.horizontal, 22)
+                    controls(result)
                 }
             }
             .navigationTitle("长图预览").navigationBarTitleDisplayMode(.inline)
@@ -90,9 +78,17 @@ struct Editor: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { confirm = true }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
-                        .labelStyle(.iconOnly)
+                if let result, !working {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if zoom > 1 {
+                            Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
+                        }
+                        Button("复制", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.image = export(result)
+                            message = "已复制图片"
+                        }
+                        Button("分享", systemImage: "square.and.arrow.up") { share = export(result) }
+                    }
                 }
             }
         }
@@ -162,59 +158,95 @@ struct Editor: View {
         }.background(Color(uiColor: .secondarySystemBackground))
     }
 
-    private var controls: some View {
-        VStack(spacing: 12) {
-            switch tool {
-            case .clean:
-                Toggle("底部指示条", isOn: $cleanup.homeIndicator)
+    private func controls(_ image: UIImage) -> some View {
+        VStack(spacing: 8) {
+            if let tool {
+                options(for: tool)
+                    .padding(.horizontal, 6)
+                    .transition(.opacity)
+            }
+            HStack(spacing: 4) {
+                ForEach(Tool.allCases, id: \.self) { item in
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                            draft = nil
+                            tool = tool == item ? nil : item
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: item.symbol).font(.title3).frame(height: 22)
+                            Text(item.rawValue).font(.caption.weight(.medium))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
+                        .background(
+                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(tool == item ? .isSelected : [])
+                    .accessibilityHint(tool == item ? "收起选项，恢复滚动" : "展开选项")
+                }
+                Button {
+                    Task { await save(image) }
+                } label: {
+                    Text("保存").font(.headline).frame(minWidth: 44, minHeight: 28)
+                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func options(for tool: Tool) -> some View {
+        switch tool {
+        case .clean:
+            VStack(spacing: 4) {
                 if case .photos(let images) = source, skipped == images.count - 1 {
-                    Text("仅修复纯色背景上的底部指示条。").font(.footnote).foregroundStyle(.secondary)
+                    Toggle("底部指示条", isOn: $cleanup.homeIndicator)
+                    Text("仅修复纯色背景上的底部指示条。").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    HStack {
-                        Toggle("滚动条", isOn: $cleanup.bar)
-                        Spacer(minLength: 32)
-                        Toggle("小白点", isOn: $cleanup.dot)
+                    HStack(spacing: 4) {
+                        cleanupSwitch("底部指示条", $cleanup.homeIndicator)
+                        cleanupSwitch("滚动条", $cleanup.bar)
+                        cleanupSwitch("小白点", $cleanup.dot)
                     }
                     Text("仅用相邻画面补全遮挡，效果取决于重叠范围。").font(.caption).foregroundStyle(.secondary)
                 }
-            case .crop:
-                HStack {
-                    Text("顶部")
-                    Slider(value: $top, in: 0...max(0.01, 0.98 - bottom))
-                }
-                HStack {
-                    Text("底部")
-                    Slider(value: $bottom, in: 0...max(0.01, 0.98 - top))
+            }
+        case .crop:
+            HStack {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("顶部")
+                        Slider(value: $top, in: 0...max(0.01, 0.98 - bottom)).accessibilityLabel("顶部")
+                    }
+                    HStack {
+                        Text("底部")
+                        Slider(value: $bottom, in: 0...max(0.01, 0.98 - top)).accessibilityLabel("底部")
+                    }
                 }
                 Button("重置裁剪") {
                     top = 0
                     bottom = 0
-                }
-            case .hide, .outline:
-                HStack {
-                    Text("拖动框选，切回消除可滚动").font(.caption)
-                    Spacer()
-                    Button("撤销") { if let m = marks.popLast() { redo.append(m) } }.disabled(marks.isEmpty)
-                    Button("重做") { if let m = redo.popLast() { marks.append(m) } }.disabled(redo.isEmpty)
-                }
+                }.font(.subheadline).frame(minHeight: 44)
             }
-            HStack(spacing: 6) {
-                ForEach(Tool.allCases, id: \.self) { item in
-                    Button {
-                        tool = item
-                    } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: item.symbol).font(.title3).frame(height: 24)
-                            Text(item.rawValue).font(.caption.weight(.medium))
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
-                        .background(
-                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14))
-                    }.accessibilityAddTraits(tool == item ? .isSelected : [])
-                }
-            }
-        }.padding(.horizontal, 20)
+        case .hide, .outline:
+            HStack {
+                Text("拖动框选，再点「\(tool.rawValue)」恢复滚动").font(.caption)
+                Spacer()
+                Button("撤销") { if let m = marks.popLast() { redo.append(m) } }.disabled(marks.isEmpty)
+                Button("重做") { if let m = redo.popLast() { marks.append(m) } }.disabled(redo.isEmpty)
+            }.frame(minHeight: 44)
+        }
+    }
+
+    private func cleanupSwitch(_ title: String, _ value: Binding<Bool>) -> some View {
+        VStack(spacing: 3) {
+            Text(title).font(.subheadline)
+            Toggle(title, isOn: value).labelsHidden()
+        }.frame(maxWidth: .infinity)
     }
 
     private func render() async {
