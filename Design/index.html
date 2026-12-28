@@ -1,54 +1,16 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ScrollSee · 设计预览</title>
-<style>
-*{box-sizing:border-box}body{--bg:#f0f6f5;--text:#103237;--sub:#496968;--paper:white;--accent:#007369;margin:0;color:var(--text);background:var(--bg);font:16px/1.6 -apple-system,BlinkMacSystemFont,sans-serif}
-body.dark{--bg:#09171b;--text:#ecfffb;--sub:#99bdb9;--paper:#193137;--accent:#56e1c5}
-main{width:min(1130px,91vw);margin:auto;padding:44px 0}header,.brand,nav,.variants,.icons{display:flex;align-items:center;gap:16px}header{justify-content:space-between;border-bottom:1px solid #859d9c44;padding-bottom:22px;flex-wrap:wrap}
-.brand{font-size:27px;font-weight:730;letter-spacing:-1px}.brand img,.variants img,.icons img{border-radius:22%}nav{gap:4px;border-radius:32px;padding:5px;background:var(--paper)}
-button{font:inherit;border:0;border-radius:25px;padding:6px 19px;color:inherit;background:transparent;cursor:pointer}button[aria-pressed=true]{background:var(--text);color:var(--paper)}
-section{display:grid;grid-template-columns:1fr 29% 29%;gap:4%;padding-top:38px}figure{margin:0;text-align:center}figcaption,p,small{color:var(--sub)}.screen{width:100%;border-radius:12% / 5.55%;border:5px solid #172023;box-shadow:0 14px 38px #00282220}h1{font-size:clamp(30px,3.5vw,52px);line-height:1.22;letter-spacing:-1.6px;margin:20px 0}h2{font-size:17px;margin-top:32px}a{color:var(--accent);text-decoration:none}strong{font-size:13px;color:var(--accent);letter-spacing:2px}.variants{justify-content:space-between}.variants img{width:100%;display:block;margin-bottom:8px}.variants a{width:28%;text-align:center;font-size:13px}.icons{align-items:end;flex-wrap:wrap}.icons a{display:grid;justify-items:center;font-size:12px;gap:8px}footer{margin-top:36px;color:var(--sub);font-size:13px}
-@media(max-width:815px){section{grid-template-columns:1fr 1fr;row-gap:28px}article{grid-column:1/-1}.variants{max-width:340px}.screen{border-width:3px}main{padding:25px 0}}
-</style>
-<main>
-<header><div class="brand"><img width="48" src="AppIcon/Standard/180.png" alt="">ScrollSee</div>
-<nav aria-label="外观"><button aria-pressed="true">浅色</button><button aria-pressed="false">深色</button></nav></header>
-<section>
-<article>
-<strong>iPhone · 滚动截图</strong>
-<h1>滑过几屏，<br>收进一张长图。</h1>
-<p>按下录制，沿页面向上滑动。返回 ScrollSee，在同一张画布上裁剪、遮挡、标注，再保存或分享。</p>
-<h2>应用图标</h2>
-<div class="variants">
-<a href="AppIcon/Standard/1024.png"><img src="AppIcon/Standard/180.png" alt="">标准</a>
-<a href="AppIcon/Dark/1024.png"><img src="AppIcon/Dark/180.png" alt="">深色</a>
-<a href="AppIcon/Tinted/1024.png"><img src="AppIcon/Tinted/180.png" alt="">着色底图</a>
-</div>
-<h2>常用尺寸 · px</h2>
-<div class="icons"></div>
-<p><a href="AppIcon/ScrollSee.svg">查看 SVG 母版 ↗</a></p>
-</article>
-<figure><a href="Screenshots/Home.png"><img class="screen" data-page="Home" src="Screenshots/Home.png" alt="滚动截图与相册导入"></a><figcaption>首页</figcaption></figure>
-<figure><a href="Screenshots/Editor.png"><img class="screen" data-page="Editor" src="Screenshots/Editor.png" alt="长图预览与编辑"></a><figcaption>长图编辑</figcaption></figure>
-</section>
-<footer>iPhone 17 模拟器 · iOS 26.3　点击界面或图标查看原图。编辑器内为合成测试素材。</footer>
-</main>
-<script>
-const buttons=document.querySelectorAll('button')
-function show(dark){
- document.body.classList.toggle('dark',dark)
- buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===dark)))
- const dir='AppIcon/'+(dark?'Dark':'Standard')+'/'
- document.querySelector('.brand img').src=dir+'180.png'
- document.querySelectorAll('.screen').forEach(img=>{img.src=img.parentElement.href='Screenshots/'+img.dataset.page+(dark?'Dark':'')+'.png'})
- document.querySelector('.icons').replaceChildren(...[40,58,80,120,180].map(size=>{
- const a=document.createElement('a'),im=new Image()
- im.src=a.href=dir+size+'.png';im.width=size/2;im.alt='';a.append(im,String(size));return a
- }))
-}
-buttons.forEach((b,i)=>b.onclick=()=>show(Boolean(i)))
-show(false)
-</script>
-</html>
+<title>ScrollSee · 界面与操作流程</title>
+<link rel="stylesheet" href="Prototype/screens.css">
+<link rel="stylesheet" href="Prototype/viewer.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="Prototype/glyphs.js"></script>
+<script src="Prototype/flows.js"></script>
+<script src="Prototype/screens.js"></script>
+<script src="Prototype/viewer.js"></script>
+</body></html>

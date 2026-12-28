@@ -1,12 +1,46 @@
-# 界面与交互
+# ScrollSee 界面与交互
 
-## 首次启动教程
+在浏览器打开 [交互原型](index.html)。选择「全部界面」查看 48 个状态，选择「操作流程」从 12 条路径中的任意节点开始。方向键切换界面，Esc 返回总览。右上角切换浅色和深色。「应用图标」提供[卷尾龙图标](AppIcon/README.md)的 SVG 和各尺寸 PNG。
+
+![设计总览](Overview.png)
+
+| 编号 | 界面组 | 重点 |
+| --- | --- | --- |
+| 01–06 | 初次使用 | 教程、首页、通知申请 |
+| 07–12 | 跨应用录制 | 控制中心、选择服务、倒计时、停止确认 |
+| 13–18 | 返回与导入 | 通知、待处理录制、选图与视频导入 |
+| 19–24 | 拼接与编辑 | 预览、消除底部提示条、滚动条和小白点、裁剪、遮挡 |
+| 25–30 | 调整与关闭 | 标注、撤销、重复或失配、退出、写入权限 |
+| 31–36 | 保存与分享 | 相册、系统分享、微信发送、授权被拒 |
+| 37–42 | 异常与恢复 | 无效输入、拼接与保存失败、超限 |
+| 43–48 | 补充状态 | 启动、已授权、设置、空相册、视频确认、重新处理 |
+
+原型以 390 × 844 pt 为基准，使用虚构素材。可试选照片、切换消除选项、调整裁剪和拖动标记。各场景独立演示，切换时可能重置编辑。系统和微信画面仅示意路径，不调用录屏、相册或分享服务。设计提案与实际开发版可能存在差异。界面符号使用 [Lucide](Prototype/Lucide-LICENSE.txt)。
+
+## 导出交付文件
+
+在项目根目录运行，需要 Node.js 22.2+ 和本机 Google Chrome。只查看原型无需安装依赖。
+
+```sh
+npm install --prefix .build/icons @resvg/resvg-js@2.6.2 playwright-core@1.57.0 lucide@0.468.0
+export NODE_PATH="$PWD/.build/icons/node_modules"
+node Scripts/export-icons.cjs
+node Scripts/design-symbols.cjs
+node Scripts/render-design.cjs
+node Scripts/package-design.cjs
+```
+
+Deliverables 目录包含独立 HTML、36 页 PDF、浅深两套 1170 × 2532 PNG 和两个 ZIP 包。PDF 第 3、4 页的流程节点可跳转到对应浅色画板。页脚可返回索引。导出目录不纳入版本控制。
+
+## 开发版模拟器截图与原始流程
+
+### 首次启动教程
 
 | 1 · 长按屏幕录制 | 2 · 选择 ScrollSee | 3 · 滚动并停止 |
 | --- | --- | --- |
 | <img src="Screenshots/Tutorial-1.png" width="220" alt="找到录制按钮"> | <img src="Screenshots/Tutorial-2.png" width="220" alt="选择录屏扩展"> | <img src="Screenshots/Tutorial-3.png" width="220" alt="滚动和停止"> |
 
-## 首版操作流程
+### 首版操作流程
 
 ```mermaid
 flowchart TD
@@ -23,7 +57,7 @@ flowchart TD
     G --> K[确认关闭并清除临时素材]
 ```
 
-## 设计预览
+### 设计预览
 
 打开 [index.html](index.html) 切换浅色与深色主题，或查看 [图标尺寸表与 SVG 母版](AppIcon/README.md)。配色和图形源文件在 SwiftUI 的 Brand.swift 与 CaptureCard.swift 中。
 

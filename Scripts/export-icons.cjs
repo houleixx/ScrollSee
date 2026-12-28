@@ -8,12 +8,11 @@ const master = fs.readFileSync('Design/AppIcon/ScrollSee.svg', 'utf8');
 const sizes = [20,29,40,57,58,60,72,76,80,87,100,114,120,144,152,167,180,1024];
 const themes = {
     Standard: {},
-    Dark: { '16D9B0':'174145', '009D91':'102B33', '006074':'07141E', 'CEFFF1':'4DDAC2',
-        'FFFFFF':'B0FFEB', 'DAFFF3':'58E7C6', 'D7FFF3':'4CE4C1', '17767A':'0D554F',
-        '47E2CC':'189E92', '93FFDC':'45DFBC', '2EAF9A':'137B73' },
-    Tinted: { '16D9B0':'414141', '009D91':'222222', '006074':'090909', 'CEFFF1':'CCCCCC',
-        'DAFFF3':'EFEFEF', 'D7FFF3':'EEEEEE', '17767A':'555555', '47E2CC':'999999',
-        '93FFDC':'DADADA', '2EAF9A':'777777', '004653':'000000' }
+    Dark: { '203F53':'0B1724', '081D31':'030910', 'A3FFDA':'79EFC5', '42E9BC':'22C8AB', '0BB59C':'00887D',
+        'A0D9B5':'76BFA8', 'FFF9DE':'E0F7DB','FFF5D6':'D3F1DB','FFE18A':'FFD168','FF9749':'FA7A38','078D84':'056B69' },
+    Tinted: { '203F53':'242424','081D31':'070707','A3FFDA':'EAEAEA','42E9BC':'BDBDBD','0BB59C':'909090',
+        'A0D9B5':'BEBEBE','FFF9DE':'FFFFFF','FFF5D6':'FFFFFF','FFE18A':'FEFEFE','FF9749':'969696',
+        '078D84':'373737','0A2639':'151515','146060':'343434' }
 };
 function int(n) {
     const b = Buffer.alloc(4);
