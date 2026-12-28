@@ -241,7 +241,8 @@ struct Home: View {
         if case .recording = item.state.kind {
             lastOpenedRecording = max(lastOpenedRecording, item.state.created.timeIntervalSince1970)
             Inbox.markOpened(item.id)
-            let ids = [item.id.deletingPathExtension().lastPathComponent + ".pending"]
+            let id = item.id.deletingPathExtension().lastPathComponent + ".pending"
+            let ids = [id, id + ".finished"]
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
         }

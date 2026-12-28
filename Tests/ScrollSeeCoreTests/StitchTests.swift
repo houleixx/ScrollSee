@@ -198,3 +198,39 @@ func topCornersFollowLocalBackground(mask: Int) throws {
     #expect(icons.allSatisfy { frame.pixels[$0] == 0xffffff })
     #expect(frame.pixels.allSatisfy { $0 == background || $0 == 0xffffff })
 }
+
+@Test func fixedButtonSurvivesBusyBackgroundAndFinalDrift() throws {
+    func page(_ offset: Int, dot: Bool) throws -> Frame {
+        var frame = try sample(offset)
+        func circle(_ x: Int, _ y: Int) {
+            for row in (y - 16)...(y + 16) {
+                for col in (x - 16)...(x + 16) {
+                    let distance = (col - x) * (col - x) + (row - y) * (row - y)
+                    if distance <= 16 * 16 {
+                        frame.pixels[row * 240 + col] = distance < 9 * 9 ? 0xdddddd : 0x777777
+                    }
+                }
+            }
+        }
+        circle(22, 400 - offset)
+        if dot { circle(218, 250) }
+        return frame
+    }
+    let offsets = [0, 76, 152, 228, 238]
+    let samples = try offsets.map { try page($0, dot: true) }
+    let mask = try #require(Frame.stationaryDot(in: samples, width: 240, height: 480))
+    #expect(mask.contains(CGPoint(x: 218, y: 250)))
+    let originals = try offsets.map { try page($0, dot: false) }
+    #expect(Frame.stationaryDot(in: originals, width: 240, height: 480) == nil)
+    var stitch = Stitcher(Cleanup(bar: false), fixedDot: mask)
+    for (index, frame) in samples.enumerated() {
+        try stitch.append(frame, flushingPending: index == samples.count - 1)
+    }
+    let result = try Frame(stitch.image())
+    #expect(result.height == 718)
+    for offset in offsets {
+        let start = (offset + 250) * 240 + 218
+        #expect(result.gray(218, offset + 250) == 255)
+        #expect(result.pixels[start - 8...start + 8].allSatisfy { $0 & 0xffffff == 0xffffff })
+    }
+}

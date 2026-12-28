@@ -96,7 +96,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 guard FileManager.default.fileExists(atPath: folder.path),
                     !Inbox.wasOpened(folder) else { return }
                 report("retry after broadcast")
-                notify(after: 1, finished: true)
+                notify(after: 2, finished: true)
                 completedFolder = nil
             } else {
                 complete(automatic: false)
@@ -134,7 +134,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if !registration.withLock({ $0 }) { notify(after: nil) }
                 checkDelivery()
             } else {
-                notify(after: 1, finished: true)
+                notify(after: 2, finished: true)
             }
         } catch { fail(error.localizedDescription) }
     }
@@ -147,7 +147,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
         message.body = finished
             ? "轻点以拼接和编辑长图" : "轻点查看长图。如仍在录屏，请点红色标记结束。"
         let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
-        let request = UNNotificationRequest(identifier: noticeID, content: message, trigger: trigger)
+        // Reusing the ID of an already delivered notification can update it
+        // silently. End-of-broadcast reminders are a separate delivery.
+        let center = UNUserNotificationCenter.current()
+        if finished {
+            center.removePendingNotificationRequests(withIdentifiers: [noticeID])
+            center.removeDeliveredNotifications(withIdentifiers: [noticeID])
+        }
+        message.userInfo = ["capture": noticeID]
+        let id = finished ? noticeID + ".finished" : noticeID
+        let request = UNNotificationRequest(identifier: id, content: message, trigger: trigger)
         // Completion may run on another queue or after the next request.
         // Associate acceptance with this request only.
         let accepted = OSAllocatedUnfairLock(initialState: false)
@@ -156,7 +165,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // ReplayKit can terminate the extension as soon as broadcastFinished
         // returns. Wait only for registration, never for notification delivery.
         let receipt = finished ? DispatchSemaphore(value: 0) : nil
-        UNUserNotificationCenter.current().add(request) { error in
+        center.add(request) { error in
             defer { receipt?.signal() }
             if let error {
                 let code = (error as NSError).code

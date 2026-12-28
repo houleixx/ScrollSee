@@ -45,7 +45,7 @@ struct Frame {
         return rows
     }
 
-    func overlays(_ options: Cleanup) -> [CGRect] {
+    func overlays(_ options: Cleanup, fixedDot: CGRect? = nil) -> [CGRect] {
         var masks = [CGRect]()
         let w = width
         let h = height
@@ -68,7 +68,7 @@ struct Frame {
                 }
             }
         }
-        if options.dot, let dot = assistiveTouchMask() { masks.append(dot) }
+        if options.dot, let dot = fixedDot ?? assistiveTouchMask() { masks.append(dot) }
         return masks
     }
 
@@ -280,5 +280,49 @@ extension Frame {
                 }
             }
         }
+    }
+}
+
+extension Frame {
+    // AssistiveTouch stays in screen coordinates as content moves. Compare
+    // radial contrast across samples so individual avatars cannot win by size.
+    static func stationaryDot(in samples: [Frame], width: Int, height: Int) -> CGRect? {
+        guard let sample = samples.first, samples.count >= 3 else { return nil }
+        let w = sample.width, h = sample.height
+        guard h > w, samples.allSatisfy({ $0.width == w && $0.height == h }) else { return nil }
+        let radius = w / 14
+        let ring = (0..<16).map { i in
+            let a = Double(i) * .pi / 8
+            return (Int((cos(a) * Double(radius)).rounded()), Int((sin(a) * Double(radius)).rounded()))
+        }
+        var best = 0
+        var center = (0, 0)
+        for edge in (w * 8 / 100)...(w * 11 / 100) {
+            for x in [edge, w - edge - 1] {
+                for y in stride(from: radius, to: h - radius, by: 2) {
+                    var score = 0
+                    var votes = 0
+                    for frame in samples {
+                        let c = frame.gray(x, y)
+                        guard c >= 58 else { continue }
+                        var hits = 0
+                        for (dx, dy) in ring {
+                            let inner = frame.gray(x + dx / 3, y + dy / 3)
+                            let outer = frame.gray(x + dx * 4 / 5, y + dy * 4 / 5)
+                            if abs(inner - c) < 36 && inner - outer > 12 { hits += 1 }
+                        }
+                        if hits >= 10 { votes += 1; score += hits - 8 }
+                    }
+                    if votes >= max(3, samples.count / 2 + 1), score > best {
+                        best = score
+                        center = (x, y)
+                    }
+                }
+            }
+        }
+        guard best > 0 else { return nil }
+        let pad = width / 11
+        return CGRect(x: center.0 * width / w - pad, y: center.1 * height / h - pad,
+                      width: 2 * pad + 1, height: 2 * pad + 1)
     }
 }

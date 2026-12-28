@@ -30,7 +30,12 @@ struct Stitcher {
     }
     let cleanup: Cleanup
 
-    init(_ cleanup: Cleanup = Cleanup()) { self.cleanup = cleanup }
+    let fixedDot: CGRect?
+
+    init(_ cleanup: Cleanup = Cleanup(), fixedDot: CGRect? = nil) {
+        self.cleanup = cleanup
+        self.fixedDot = fixedDot
+    }
 
     // Compare the same number of samples per candidate so short overlaps have no inherent advantage.
     static func offset(_ signature: [Int], _ next: [Int], oldHeight: Int, newHeight: Int) -> Int? {
@@ -84,7 +89,7 @@ struct Stitcher {
         guard let old = previous else {
             previous = frame
             signature = frame.signature
-            masks = frame.overlays(cleanup)
+            masks = frame.overlays(cleanup, fixedDot: fixedDot)
             canvas = frame.pixels
             return
         }
@@ -101,9 +106,15 @@ struct Stitcher {
         let added = dy + h - old.height
         guard added > 0, dy >= minimumShift || h != old.height else { return }
         guard canvas.count + added * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
-        let newMasks = frame.overlays(cleanup)
+        let newMasks = frame.overlays(cleanup, fixedDot: fixedDot)
         let base = canvas.count / w - old.height
-        let seam = (old.height + dy) / 2
+        var seam = (old.height + dy) / 2
+        // A small final drift can put two copies of the button over one
+        // another. Keep the already repaired canvas through the second copy.
+        if flushingPending, matches > 0, let fixedDot, dy < Int(fixedDot.height),
+            Int(fixedDot.maxY) + dy < old.height - h / 7 {
+            seam = max(seam, Int(fixedDot.maxY) + dy)
+        }
         // Ignore isolated misses bridged by a good overlap. Flag large jumps
         // after a miss, where little shared content remains to verify the join.
         if recovered && dy >= h / 2 { uncertainSeams.append(base + seam) }

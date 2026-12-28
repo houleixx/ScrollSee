@@ -32,7 +32,7 @@ enum Source: Sendable {
             if stitch.skipped > before {
                 // Skip the control centre and transitions at the start of a recording.
                 if stitch.matches == 0 {
-                    stitch = Stitcher(options)
+                    stitch = Stitcher(options, fixedDot: stitch.fixedDot)
                     pending = nil
                     try stitch.append(frame)
                     dropped += 1
@@ -64,8 +64,26 @@ enum Source: Sendable {
         case .recording(let directory):
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
-            for url in files {
-                try autoreleasepool { try consumeVideo(decode(Data(contentsOf: url))) }
+            for (index, url) in files.enumerated() {
+                try autoreleasepool {
+                    let frame = try decode(Data(contentsOf: url))
+                    if index == 0, options.dot, files.count >= 3 {
+                        let count = min(9, files.count)
+                        let samples = try (0..<count).compactMap { i -> Frame? in
+                            try Task.checkCancellation()
+                            let file = files[(files.count - 1) * i / (count - 1)]
+                            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                                let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                    kCGImageSourceThumbnailMaxPixelSize: 480,
+                                ] as CFDictionary) else { return nil }
+                            return try? Frame(image)
+                        }
+                        let dot = Frame.stationaryDot(in: samples, width: frame.width, height: frame.height)
+                        stitch = Stitcher(options, fixedDot: dot)
+                    }
+                    try consumeVideo(frame)
+                }
             }
         case .movie(let url):
             let asset = AVURLAsset(url: url)
