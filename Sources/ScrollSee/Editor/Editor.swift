@@ -262,7 +262,6 @@ struct Editor: View {
                     HStack(spacing: 4) {
                         cleanupSwitch("底部指示条", $cleanup.homeIndicator)
                         cleanupSwitch("滚动条", $cleanup.bar)
-                        cleanupSwitch("小白点", $cleanup.dot)
                     }
                     Text("仅用相邻画面补全遮挡，效果取决于重叠范围。").font(.caption).foregroundStyle(.secondary)
                 }

@@ -8,6 +8,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var directory: URL?
     private var last = -Double.infinity
     private var count = 0
+    private let deadline = CaptureDeadline()
     private var motion = CaptureMotion()
     private let gray = CGColorSpaceCreateDeviceGray()
 
@@ -25,6 +26,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        deadline.queue.sync { start() }
+    }
+
+    private func start() {
+        deadline.cancel()
         count = 0
         last = -.infinity
         motion = CaptureMotion()
@@ -41,7 +47,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with type: RPSampleBufferType) {
-        guard type == .video, let directory, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+        guard type == .video else { return }
+        deadline.queue.sync { process(sampleBuffer) }
+    }
+
+    private func process(_ sampleBuffer: CMSampleBuffer) {
+        guard let directory, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
@@ -50,7 +61,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let frame = CIImage(cvPixelBuffer: buffer)
         guard shouldWrite(frame, at: time) else { return }
         if count >= 300 {
-            broadcastFinished()
+            complete(automatic: false)
             return fail("已达到单次采集上限，请返回 ScrollSee 查看")
         }
         let scale = min(1, 900 / frame.extent.width)
@@ -60,10 +71,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 of: frame.transformed(by: CGAffineTransform(scaleX: scale, y: scale)),
                 to: url, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:])
             count += 1
+            if motion.scrolled {
+                deadline.restart { [weak self] in self?.complete(automatic: true) }
+            }
         } catch { fail(error.localizedDescription) }
     }
 
     override func broadcastFinished() {
+        deadline.queue.sync { complete(automatic: false) }
+    }
+
+    private func complete(automatic: Bool) {
+        deadline.cancel()
         guard let directory else { return }
         self.directory = nil
         if count == 0 {
@@ -75,7 +94,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 at: directory, to: directory.deletingPathExtension().appendingPathExtension("ready"))
             let message = UNMutableNotificationContent()
             message.title = "滚动截图已采集"
-            message.body = "轻点以拼接和编辑长图"
+            message.body = automatic ? "轻点打开长图预览。请点红色录制标记结束系统录屏。" : "轻点以拼接和编辑长图"
             UNUserNotificationCenter.current().add(
                 UNNotificationRequest(
                     identifier: directory.lastPathComponent,
@@ -84,6 +103,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     private func fail(_ reason: String) {
+        deadline.cancel()
         if let directory { try? FileManager.default.removeItem(at: directory) }
         directory = nil
         finishBroadcastWithError(

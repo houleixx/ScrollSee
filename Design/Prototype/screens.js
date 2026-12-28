@@ -35,7 +35,7 @@ function service(){
 function guide(n){
  let k=flows[n-1];return `<header>${logo(34)}<strong>ScrollSee</strong>${b(4,'跳过','muted')}</header>
  <div class="poster p${n}">${n===1?cc()+'<div class="hand">'+icon('Hand',51)+'</div>':n===2?service():'<div class="sheetpic">'+mini(0)+'</div><div class="arrow">'+icon('ArrowUp',48)+icon('Hand',38)+'</div>'}</div>
- <div class="guideText"><div class="kicker">使用教程　0${n} / 03</div><h1>${['','长按屏幕录制','选择 ScrollSee','慢慢向上滑动'][n]}</h1><p>${['','打开要截取的页面，从右上角下拉控制中心。长按屏幕录制按钮。','勾选 ScrollSee，轻点「开始直播」。在倒计时结束前收起控制中心。','静止 2 秒后暂停采集，继续滚动自动恢复。完成后点顶部红色录制标记停止。'][n]}</p><small>${['','没找到？先在控制中心添加「屏幕录制」。','画面仅在本机处理，不录音。请先隐藏敏感信息。','返回应用或轻点通知，即可查看长截图。'][n]}</small></div>
+ <div class="guideText"><div class="kicker">使用教程　0${n} / 03</div><h1>${['','长按屏幕录制','选择 ScrollSee','慢慢向上滑动'][n]}</h1><p>${['','打开要截取的页面，从右上角下拉控制中心。长按屏幕录制按钮。','勾选 ScrollSee，轻点「开始直播」。在倒计时结束前收起控制中心。','滚动后停留 2 秒即完成采集。轻点通知查看长图，点红色录制标记结束系统录屏。'][n]}</p><small>${['','没找到？先在控制中心添加「屏幕录制」。','画面仅在本机处理，不录音。请先隐藏敏感信息。','返回应用或轻点通知，即可查看长截图。'][n]}</small></div>
  <div class="guideFoot"><div class="dots">${[1,2,3].map(x=>b(x,'',n===x?'on':'')).join('')}</div><div class="flex">${n>1?round(n-1,'ArrowLeft'):''}${cta(n+1,n===3?'开始使用':'下一步 '+icon('ArrowRight',18))}</div></div>`
 }
 function row(n,i,t,d){return b(n,'<i class="badge">'+icon(i,23)+'</i><div><b>'+t+'</b><small>'+d+'</small></div>'+icon('ChevronRight',18),'row')}
@@ -45,7 +45,7 @@ function home(pending=false,allowed=false){
  ${b(8,recDot+'开始录制','start')}<div class="sheetpic">${mini(0)}</div><div class="laser"></div></div>
  <h3>从相册导入</h3><div class="card">${row(16,'Images','拼接截图','按顺序选择，最多 12 张')}${row(17,'Film','导入录屏','选择 60 秒内的竖屏视频')}</div>
  ${pending?'<h3>待处理录制</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<b>'+t+'</b>')+round(15,'Trash2')+'</div>').join('')+'</div>':
- '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，静止 2 秒暂停，滚动自动恢复。','停止录制，轻点通知或返回这里预览。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
+ '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，停留 2 秒自动完成采集。','点通知看长图，点红色标记结束录屏。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
  <div class="privacy">${icon('ShieldCheck',15)} 仅在本机处理，不录制声音</div></div>`
 }
 function library(video){
@@ -70,14 +70,14 @@ function broadcast(n){
 }
 function editor(n=20){
  const modes=[21,23,24,25],active=n===26?24:modes.includes(n)?n:null
- const switches=['底部指示条','滚动条','小白点'].map((t,i)=>'<button class="switch" role="switch" aria-checked="'+(n!==21)+'" data-clean="'+i+'">'+t+'<i></i></button>').join('')
+ const switches=['底部指示条','滚动条'].map((t,i)=>'<button class="switch" role="switch" aria-checked="'+(n!==21)+'" data-clean="'+i+'">'+t+'<i></i></button>').join('')
  const adjust=n===23?'<div class="drawBar"><span>拖动剪刀裁剪上下边缘</span><button class="simple" data-reset>重置裁剪</button></div>':
  !active?'':active===21?'<div class="toggles">'+switches+'</div><small class="tip">用相邻画面补全遮挡，效果取决于重叠范围。</small>':
  '<div class="drawBar"><span>拖动框选'+(active===24?'隐私信息':'重点内容')+'</span>'+b(26,icon('Undo2'),'round')+b(25,icon('Redo2'),'round')+'</div><small class="tip">再点当前工具可滚动长图。</small>'
  return `<div class="editor">${nav('长图预览',b(29,'关闭'),'<div class="exportIcons">'+(n===22?round(20,'MoveHorizontal'):'')+b(32,icon('Copy',20),'round copyImage')+b(33,icon('Share',20),'round shareImage')+'</div>')}
  <div class="canvas ${n===22?'zoom':''} ${[24,25,26].includes(n)?'draw':''} ${n===23?'crop':''}" data-mode="${active||0}">
  <div class="scroll">${n===52?'<div class="panorama">'+scene(0)+scene(1)+'</div>':article()}</div>
- ${[0,1,2].map(i=>'<div class="artifact a'+i+'" '+(n===21?'':'hidden')+'></div>').join('')}
+ ${[0,1].map(i=>'<div class="artifact a'+i+'" '+(n===21?'':'hidden')+'></div>').join('')}
  ${[24,25,26].includes(n)?'<div class="coverMark"></div>':''}
  ${n===25?'<div class="redMark"></div>':''}
  ${n===23?'<div class="cropTop"><button class="snip" aria-label="顶部剪刀">'+icon('Scissors')+'</button></div><div class="cropBottom"><button class="snip" aria-label="底部剪刀">'+icon('Scissors')+'</button></div>':''}

@@ -82,7 +82,7 @@ struct Home: View {
                         Text("从控制中心开始").font(.headline)
                         step(1, "长按屏幕录制，选择 ScrollSee。")
                         step(2, "开始直播，在目标页面缓慢向上滑动。")
-                        step(3, "停止后，轻点通知或返回这里预览。")
+                        step(3, "点通知看长图，点红色标记结束录屏。")
                     }.padding(.vertical, 4)
                     Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)

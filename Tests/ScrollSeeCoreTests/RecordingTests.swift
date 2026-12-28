@@ -3,6 +3,7 @@
     import Testing
     import CoreGraphics
     import CoreText
+    import CoreImage
     import ImageIO
     import UniformTypeIdentifiers
     @testable import ScrollSeeCore
@@ -45,6 +46,25 @@
         ctx.setFillColor(gray: 0.95, alpha: 1)
         ctx.fillEllipse(in: CGRect(x: 17, y: 393, width: 34, height: 34))
         return try #require(ctx.makeImage())
+    }
+
+    @Test func detectScrollInTextPages() throws {
+        let context = CIContext()
+        let w = CaptureMotion.width, h = CaptureMotion.height
+        var motion = CaptureMotion()
+        for (index, offset) in [0, 8, 48, 155, 155].enumerated() {
+            let image = CIImage(cgImage: try screenshot(offset))
+            let scaled = image.transformed(by: CGAffineTransform(
+                scaleX: CGFloat(w) / image.extent.width, y: CGFloat(h) / image.extent.height))
+            var sample = [UInt8](repeating: 0, count: w * h)
+            sample.withUnsafeMutableBytes {
+                context.render(scaled, toBitmap: $0.baseAddress!, rowBytes: w,
+                    bounds: CGRect(x: 0, y: 0, width: w, height: h), format: .L8,
+                    colorSpace: CGColorSpaceCreateDeviceGray())
+            }
+            _ = motion.shouldWrite(sample, at: Double(index) / 5)
+            #expect(motion.scrolled == (1...3).contains(index), "offset \(offset)")
+        }
     }
 
     @Test func recordingPipeline() async throws {
