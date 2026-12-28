@@ -40,7 +40,7 @@ struct Home: View {
                             .fixedSize()
                             .padding(.horizontal, 12)
                             .frame(minHeight: 44)
-                            .background(.background, in: Capsule())
+                            .actionSurface(Capsule())
                             .contentShape(Capsule())
                         }.accessibilityLabel("使用教程")
                         if notified {
@@ -54,7 +54,7 @@ struct Home: View {
                                 }
                             } label: {
                                 Image(systemName: "bell").font(.headline)
-                                    .frame(width: 44, height: 44).background(.background, in: Circle())
+                                    .frame(width: 44, height: 44).actionSurface(Circle())
                             }.accessibilityLabel("通知")
                         } else {
                             Button {
@@ -62,7 +62,7 @@ struct Home: View {
                             } label: {
                                 Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
                                     .fixedSize().padding(.horizontal, 8)
-                                    .frame(minHeight: 44).background(.background, in: Capsule())
+                                    .frame(minHeight: 44).actionSurface(Capsule())
                             }.accessibilityLabel("开启完成通知")
                         }
                     }
@@ -78,18 +78,17 @@ struct Home: View {
                             }
                         }
                     Text("从相册导入").font(.headline).padding(.bottom, -8)
-                    VStack(spacing: 0) {
+                    VStack(spacing: 10) {
                         PhotosPicker(
                             selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
                             matching: .images
                         ) {
                             row("photo.stack", "拼接截图", "上下去重或左右拼接，最多 12 张")
                         }
-                        Divider().padding(.leading, 74)
                         PhotosPicker(selection: $video, matching: .videos) {
                             row("play.rectangle", "导入录屏", "选择 60 秒以内的竖屏视频")
                         }
-                    }.background(.background, in: RoundedRectangle(cornerRadius: 22))
+                    }.buttonStyle(ActionStyle())
                     if !recent.isEmpty {
                         Text("最近截图").font(.headline).padding(.bottom, -8)
                         LazyVStack(spacing: 10) {
@@ -209,15 +208,15 @@ struct Home: View {
     nonisolated private func row(_ icon: String, _ title: String, _ caption: String) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon).font(.title3.weight(.medium)).frame(width: 44, height: 44)
-                .foregroundStyle(Color.lagoon).background(
-                    Color.lagoon.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+                .foregroundStyle(Color.onLagoon).background(
+                    Color.lagoon, in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(Color.primary)
-                Text(caption).font(.subheadline).foregroundStyle(Color.primary.opacity(0.65))
+                Text(caption).font(.subheadline).foregroundStyle(Color.primary.opacity(0.78))
             }.multilineTextAlignment(.leading)
             Spacer()
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.secondary)
-        }.padding().contentShape(Rectangle())
+            Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.actionInk)
+        }.padding().entrySurface().contentShape(Rectangle())
     }
 
     private func importPhotos() {
@@ -391,13 +390,25 @@ private struct RecentRow: View {
                         Text(item.state.status).font(.footnote).foregroundStyle(Color.lagoon)
                     }
                     Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.actionInk)
                 }
                 .multilineTextAlignment(.leading).contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }.buttonStyle(ActionStyle())
             Button(role: .destructive, action: delete) {
                 Image(systemName: "trash").frame(width: 44, height: 44)
+                    .foregroundStyle(Color(uiColor: .systemRed))
+                    .background(Color.red.opacity(0.1), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.red.opacity(0.7)))
             }.accessibilityLabel("删除截图")
         }
-        .padding(12).background(.background, in: RoundedRectangle(cornerRadius: 18))
+        .padding(12).entrySurface()
+    }
+}
+
+private extension View {
+    nonisolated func entrySurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18)
+        return background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay(shape.strokeBorder(Color.actionInk.opacity(0.58)))
     }
 }

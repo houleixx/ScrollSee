@@ -39,7 +39,7 @@ struct JoinPicker: View {
                 Button { select(nil) } label: {
                     Image(systemName: "xmark").font(.subheadline.bold())
                         .foregroundStyle(.primary).frame(width: 36, height: 36)
-                        .background(.primary.opacity(0.09), in: Circle()).frame(width: 44, height: 44)
+                        .actionSurface(Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("取消")

@@ -26,7 +26,7 @@ struct Tutorial: View {
             HStack {
                 Text("ScrollSee").font(.system(.title2, design: .rounded, weight: .bold))
                 Spacer()
-                Button("跳过", action: finish).frame(minHeight: 44)
+                Button("跳过", action: finish).buttonStyle(ActionStyle(pill: true))
             }
             TabView(selection: $page) {
                 ForEach(Self.pages.indices, id: \.self) { index in
@@ -67,7 +67,7 @@ struct Tutorial: View {
                         change(-1)
                     } label: {
                         Image(systemName: "chevron.left").frame(width: 54, height: 54)
-                            .background(.background, in: Circle())
+                            .actionSurface(Circle())
                     }.accessibilityLabel("上一步")
                 }
                 Button {
