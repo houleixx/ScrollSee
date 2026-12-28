@@ -357,6 +357,7 @@ private struct RecentRow: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var inset: CGFloat = 0
+    @State private var bounce = 0
     private let buttonWidth: CGFloat = 78
     private let spacing: CGFloat = 10
 
@@ -382,6 +383,9 @@ private struct RecentRow: View {
                                     // Keep the thumbnail and date inside the card as the action slides in.
                                     let travel = buttonWidth + spacing
                                     inset = min(travel, max(0, -position))
+                                    if !reduceMotion && inset >= travel - 0.5 && -previous < travel - 0.5 {
+                                        bounce += 1
+                                    }
                                     if inset > travel / 2 && -previous <= travel / 2 {
                                         revealed = item.id
                                     } else if inset <= travel / 2 && revealed == item.id {
@@ -431,6 +435,13 @@ private struct RecentRow: View {
                 .background(Color(red: 0.8, green: 0.15, blue: 0.17), in: entryShape)
                 .scaleEffect(reduceMotion ? 1 : 0.92 + 0.08 * progress, anchor: .leading)
                 .opacity(reduceMotion ? 1 : 0.65 + 0.35 * progress)
+                // Stretch into the gap only. The right margin and tap target stay fixed.
+                .keyframeAnimator(initialValue: CGFloat(1), trigger: bounce) { [reduceMotion] content, stretch in
+                    content.scaleEffect(x: reduceMotion ? 1 : stretch, y: 1, anchor: .trailing)
+                } keyframes: { _ in
+                    CubicKeyframe(1.08, duration: 0.09)
+                    SpringKeyframe(1, duration: 0.36, spring: .bouncy(duration: 0.36, extraBounce: 0.16))
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(HomePressStyle())
