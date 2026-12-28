@@ -257,7 +257,7 @@ struct Editor: View {
             VStack(spacing: 4) {
                 if let strip, !strip.vertical || skipped == strip.images.count - 1 {
                     Toggle("底部指示条", isOn: $cleanup.homeIndicator)
-                    Text("仅修复纯色背景上的底部指示条。").font(.caption).foregroundStyle(.secondary)
+                    Text("适用于纯色或渐变平缓的背景。").font(.caption).foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 4) {
                         cleanupSwitch("底部指示条", $cleanup.homeIndicator)

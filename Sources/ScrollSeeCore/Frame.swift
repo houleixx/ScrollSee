@@ -108,7 +108,7 @@ struct Frame {
 }
 
 extension Frame {
-    // Limit repairs to the system gesture area. Never cover a textured background.
+    // Look for a centred capsule in the system gesture area, including dimmed bars.
     mutating func removeHomeIndicator() {
         let w = width
         let h = height
@@ -117,7 +117,7 @@ extension Frame {
         let pad = max(1, w / 340)
         for y in (h - w / 25)..<(h - w / 100) {
             let ink = gray(mid, y)
-            guard ink < 60 || ink > 195 else { continue }
+            guard abs(ink - gray(mid, h - w / 20)) >= 52 else { continue }
             func matches(_ x: Int, _ row: Int) -> Bool { abs(gray(x, row) - ink) < 30 }
             var left = mid
             var right = mid
@@ -136,25 +136,63 @@ extension Frame {
                 h - bottom - 1 >= w / 80, h - bottom - 1 <= w / 32,
                 y == (top + bottom) / 2
             else { continue }
-            let start = left - 2 * pad
-            let end = right + 2 * pad
-            let above = top - pad - 1
-            let below = bottom + pad + 1
-            guard below < h, abs(ink - gray(mid, above)) > 110 else { continue }
-            // Require solid centre, curved ends and a quiet border on all four sides.
+            // Sample outside both the antialiased rim and JPEG ringing.
+            let margin = max(4, (w + 99) / 100)
+            let start = left - margin
+            let end = right + margin
+            let above = top - margin - 1
+            let below = min(h - 1, bottom + margin + 1)
+            guard below > bottom + 1, abs(ink - gray(mid, above)) >= 52 else { continue }
             let interior = (left + thickness)...(right - thickness)
-            let solid = (top...bottom).allSatisfy { row in interior.allSatisfy { matches($0, row) } }
-            guard solid,
-                !matches(left, top) || !matches(right, top) || !matches(left, bottom) || !matches(right, bottom)
+            guard interior.allSatisfy({ matches($0, y) }),
+                !matches(left, top) || !matches(left, bottom),
+                !matches(right, top) || !matches(right, bottom)
             else { continue }
-            let background = gray(mid, above)
-            func plain(_ x: Int, _ row: Int) -> Bool { abs(gray(x, row) - background) < 16 }
-            guard (start...end).allSatisfy({ plain($0, above) && plain($0, below) }),
-                (above...below).allSatisfy({ plain(start, $0) && plain(end, $0) })
-            else { continue }
-            for row in (above + 1)..<below {
-                for x in start...end {
-                    pixels[row * w + x] = pixels[(row <= y ? above : below) * w + x]
+            // Require a solid core but allow fractional coverage on the first and last rows.
+            guard ((top + 1)..<bottom).allSatisfy({ row in
+                interior.allSatisfy { matches($0, row) }
+            }) else { continue }
+
+            // Reject lettering, separators and sharp colour boundaries crossing the repair.
+            func smooth(_ a: UInt32, _ b: UInt32, tolerance: Int) -> Bool {
+                for shift in [0, 8, 16] {
+                    if abs(Int((a >> shift) & 255) - Int((b >> shift) & 255)) > tolerance { return false }
+                }
+                return true
+            }
+            let sign = ink > gray(mid, above) ? 1 : -1
+            let quiet = (start...end).allSatisfy { x in
+                let upper = above * w + x
+                let lower = below * w + x
+                return smooth(pixels[upper], pixels[lower], tolerance: 32)
+                    && smooth(pixels[upper], pixels[upper - 1], tolerance: 18)
+                    && smooth(pixels[lower], pixels[lower - 1], tolerance: 18)
+                    && (x < left || x > right || (ink - gray(x, above)) * sign > 42)
+            }
+            guard quiet, ((above + 1)...below).allSatisfy({ row in
+                let i = row * w
+                return smooth(pixels[i + start], pixels[i + start - w], tolerance: 18)
+                    && smooth(pixels[i + end], pixels[i + end - w], tolerance: 18)
+            }) else { continue }
+
+            // Interpolate each RGB channel along the column to preserve gentle gradients.
+            let span = below - above
+            for x in start...end {
+                let a = pixels[above * w + x], b = pixels[below * w + x]
+                for row in (above + 1)..<below {
+                    // Keep sharp details outside the capsule. Only soft halos belong to the margin.
+                    if row < top - pad || row > bottom + pad || x < left - pad || x > right + pad {
+                        let near = row <= y ? a : b
+                        guard smooth(pixels[row * w + x], near, tolerance: 86) else { continue }
+                    }
+                    var color = a & 0xff00_0000
+                    for shift in [0, 8, 16] {
+                        let first = Int((a >> shift) & 255)
+                        let last = Int((b >> shift) & 255)
+                        let value = (first * (below - row) + last * (row - above) + span / 2) / span
+                        color |= UInt32(value) << shift
+                    }
+                    pixels[row * w + x] = color
                 }
             }
             return
