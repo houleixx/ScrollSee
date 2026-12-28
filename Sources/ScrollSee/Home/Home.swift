@@ -400,12 +400,20 @@ private struct RecentRow: View {
                     .accessibilityIdentifier("removeCapture")
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .visualEffect { content, geometry in
+                    // Keep the card inside its margins during native scroll overshoot.
+                    let x = geometry.frame(in: .scrollView(axis: .horizontal)).minX
+                    let travel = buttonWidth + spacing
+                    return content.offset(x: min(0, max(-travel, x)) - x)
+                }
             }
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(Snap())
             .onChange(of: revealed) { old, new in
-                if old == item.id && new != item.id {
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                // A right swipe already has a native snap target. Only drive the
+                // scroll position when a tap or a different row closes this one.
+                if old == item.id && new != item.id && inset > (buttonWidth + spacing) / 2 {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                         proxy.scrollTo(item.id, anchor: .leading)
                     }
                 }
