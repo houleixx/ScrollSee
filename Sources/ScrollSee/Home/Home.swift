@@ -390,14 +390,7 @@ private struct RecentRow: View {
                                 }
                             }
                         }
-                    Button(role: .destructive, action: confirmDeletion) {
-                        Text("删除").font(.headline).foregroundStyle(.white)
-                            .frame(width: buttonWidth).frame(maxHeight: .infinity)
-                            .background(Color(red: 0.8, green: 0.15, blue: 0.17), in: entryShape)
-                            .contentShape(entryShape)
-                    }
-                    .buttonStyle(HomePressStyle())
-                    .accessibilityIdentifier("removeCapture")
+                    Color.clear.frame(width: buttonWidth).accessibilityHidden(true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .visualEffect { content, geometry in
@@ -409,6 +402,15 @@ private struct RecentRow: View {
             }
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(Snap())
+            // Keep taps outside the decelerating scroll view. The visible
+            // action and its hit area share one offset throughout the swipe.
+            .overlay(alignment: .trailing) {
+                if inset > spacing {
+                    deleteButton
+                        .offset(x: buttonWidth + spacing - inset)
+                }
+            }
+            .clipped()
             .onChange(of: revealed) { old, new in
                 // A right swipe already has a native snap target. Only drive the
                 // scroll position when a tap or a different row closes this one.
@@ -419,6 +421,20 @@ private struct RecentRow: View {
                 }
             }
         }
+    }
+
+    private var deleteButton: some View {
+        let progress = (inset - spacing) / buttonWidth
+        return Button(role: .destructive, action: confirmDeletion) {
+            Text("删除").font(.headline).foregroundStyle(.white)
+                .frame(width: buttonWidth).frame(maxHeight: .infinity)
+                .background(Color(red: 0.8, green: 0.15, blue: 0.17), in: entryShape)
+                .scaleEffect(reduceMotion ? 1 : 0.92 + 0.08 * progress, anchor: .leading)
+                .opacity(reduceMotion ? 1 : 0.65 + 0.35 * progress)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(HomePressStyle())
+        .accessibilityIdentifier("removeCapture")
     }
 
     private func confirmDeletion() {
