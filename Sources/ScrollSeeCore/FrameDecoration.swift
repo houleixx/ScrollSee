@@ -44,20 +44,41 @@ struct FrameDecoration: Codable, Equatable, Sendable {
         }
     }
 
+    enum Screen: String, CaseIterable, Codable, Sendable {
+        case full, notch, island
+
+        var title: String {
+            switch self {
+            case .full: "无开孔"
+            case .notch: "刘海屏"
+            case .island: "灵动岛"
+            }
+        }
+    }
+
     var style: Style
     var thickness: Thickness = .regular
+    // Optional keeps existing saved projects compatible.
+    var screen: Screen?
+
+    var screenStyle: Screen { style.isPhone ? (screen ?? .full) : .full }
 
     struct Layout {
         let size: CGSize
         let content: CGRect
         let inset: CGFloat
+        let header: CGRect
     }
 
     func layout(for contentSize: CGSize) -> Layout {
         let base = min(contentSize.width, contentSize.height)
         let inset = max(2, (base * (style.isPhone ? 0.055 : 0.035) * thickness.factor).rounded())
-        return Layout(size: CGSize(width: contentSize.width + inset * 2, height: contentSize.height + inset * 2),
-                      content: CGRect(origin: CGPoint(x: inset, y: inset), size: contentSize), inset: inset)
+        // Put the cutout above the screenshot so no original pixels are obscured.
+        let headerHeight = screenStyle == .full ? 0 : max(2, (base * 0.09).rounded())
+        return Layout(size: CGSize(width: contentSize.width + inset * 2,
+                                   height: contentSize.height + inset * 2 + headerHeight),
+                      content: CGRect(origin: CGPoint(x: inset, y: inset + headerHeight), size: contentSize),
+                      inset: inset, header: CGRect(x: inset, y: inset, width: contentSize.width, height: headerHeight))
     }
 
     /// Original rectangular pixels are not clipped or scaled by the frame.
@@ -77,6 +98,22 @@ struct FrameDecoration: Codable, Equatable, Sendable {
             context.addPath(CGPath(roundedRect: bezel, cornerWidth: max(1, radius - edge * 2),
                                   cornerHeight: max(1, radius - edge * 2), transform: nil))
             context.fillPath()
+            if !layout.header.isEmpty {
+                let header = layout.header
+                context.setFillColor(CGColor(gray: 1, alpha: 1))
+                context.fill(header)
+                context.setFillColor(CGColor(gray: 0.055, alpha: 1))
+                let w = min(header.width * 0.55, header.height * (screenStyle == .notch ? 4.2 : 2.8))
+                let h = header.height * (screenStyle == .notch ? 0.76 : 0.53)
+                let y = screenStyle == .notch ? header.minY : header.midY - h / 2
+                let shape = CGRect(x: header.midX - w / 2, y: y, width: w, height: h)
+                if screenStyle == .notch {
+                    // Flush to the top bezel, with rounded lower corners.
+                    context.fill(CGRect(x: shape.minX, y: shape.minY, width: w, height: h / 2))
+                }
+                context.addPath(CGPath(roundedRect: shape, cornerWidth: h / 2, cornerHeight: h / 2, transform: nil))
+                context.fillPath()
+            }
             // Subtle physical side keys, outside the display area.
             context.setFillColor(style.color)
             let keyHeight = min(layout.size.height * 0.10, layout.inset * 4)

@@ -65,3 +65,37 @@ func frameDecorationKeepsOriginalSize(style: FrameDecoration.Style) throws {
     let (rendered, skipped) = try await source.render(Cleanup())
     #expect(rendered.width == 80 && rendered.height == 200 && skipped == 0)
 }
+
+@Test(arguments: [FrameDecoration.Screen.notch, .island])
+func cutoutReservesHeaderWithoutCropping(screen: FrameDecoration.Screen) throws {
+    let original = CGSize(width: 1170, height: 8000)
+    let decoration = FrameDecoration(style: .graphitePhone, screen: screen)
+    let layout = decoration.layout(for: original)
+    #expect(layout.content.size == original)
+    #expect(layout.header.height > 0)
+    #expect(layout.header.maxY == layout.content.minY)
+    let plain = FrameDecoration(style: .graphitePhone).layout(for: original)
+    #expect(layout.size.height == plain.size.height + layout.header.height)
+    #expect(FrameDecoration(style: .mint, screen: screen).layout(for: original).header.isEmpty)
+}
+
+@Test(arguments: Watermark.Position.allCases)
+func watermarkStaysInsideLongImage(position: Watermark.Position) throws {
+    var watermark = Watermark()
+    watermark.position = position
+    let content = CGRect(x: 45, y: 100, width: 1170, height: 9000)
+    let rect = watermark.textRect(size: CGSize(width: 800, height: 50), in: content)
+    #expect(watermark.availableRect(in: content).contains(rect))
+    if position == .center { #expect(rect.midY == content.midY) }
+    if position == .bottomRight { #expect(rect.maxY == watermark.availableRect(in: content).maxY) }
+}
+
+@Test func watermarkAndScreenRoundTrip() throws {
+    var edits = Edits()
+    edits.decoration = FrameDecoration(style: .silverPhone, thickness: .wide, screen: .island)
+    edits.watermark = Watermark(text: "示例", ink: .mint, position: .center, size: 0.06, opacity: 0.4)
+    let data = try PropertyListEncoder().encode(edits)
+    #expect(try PropertyListDecoder().decode(Edits.self, from: data) == edits)
+    let old = try PropertyListEncoder().encode(Edits())
+    #expect(try PropertyListDecoder().decode(Edits.self, from: old).watermark == nil)
+}

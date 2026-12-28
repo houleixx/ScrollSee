@@ -99,6 +99,20 @@ extension TutorialTests {
         if !phone.isHittable { mint.swipeLeft() }
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         phone.tap()
+        let notch = app.buttons["刘海屏"]
+        XCTAssertTrue(notch.waitForExistence(timeout: 5))
+        notch.tap()
+        let island = app.buttons["灵动岛"]
+        XCTAssertTrue(island.waitForExistence(timeout: 5))
+        island.tap()
+        let watermark = app.buttons["watermarkTool"]
+        if !watermark.isHittable { frames.swipeLeft() }
+        XCTAssertTrue(watermark.waitForExistence(timeout: 5))
+        watermark.tap()
+        app.switches["watermarkEnabled"].tap()
+        let field = app.textFields["watermarkText"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "ScrollSee")
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = "WebCapturePhoneFrame"
         image.lifetime = .keepAlways

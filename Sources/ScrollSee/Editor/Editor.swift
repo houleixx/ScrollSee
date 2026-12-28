@@ -8,7 +8,8 @@ private enum Tool: String, CaseIterable {
     case crop = "裁剪"
     case hide = "遮挡"
     case outline = "标注"
-    case frame = "边框"
+    case frame = "套壳"
+    case watermark = "水印"
 
     var symbol: String {
         switch self {
@@ -17,7 +18,8 @@ private enum Tool: String, CaseIterable {
         case .crop: "crop"
         case .hide: "rectangle.dashed"
         case .outline: "pencil.tip"
-        case .frame: "square.on.square"
+        case .frame: "iphone"
+        case .watermark: "textformat"
         }
     }
 }
@@ -43,6 +45,7 @@ struct Editor: View {
     @State private var bottom = 0.0
     @State private var marks = [Mark]()
     @State private var decoration: FrameDecoration?
+    @State private var watermark: Watermark?
     @State private var decoratedPreview: UIImage?
     @State private var redo = [Mark]()
     @State private var draft: CGRect?
@@ -62,11 +65,13 @@ struct Editor: View {
         _bottom = State(initialValue: edits.bottom)
         _marks = State(initialValue: edits.marks)
         _decoration = State(initialValue: edits.decoration)
+        _watermark = State(initialValue: edits.watermark)
         _redo = State(initialValue: item.state.redo)
     }
 
     private var edits: Edits {
-        Edits(cleanup: cleanup, cuts: manualCuts, top: top, bottom: bottom, marks: marks, decoration: decoration)
+        Edits(cleanup: cleanup, cuts: manualCuts, top: top, bottom: bottom, marks: marks, decoration: decoration,
+              watermark: watermark)
     }
 
     private struct PreviewKey: Equatable {
@@ -74,7 +79,10 @@ struct Editor: View {
         let edits: Edits
     }
 
-    private var showingDecoration: Bool { decoration != nil && (tool == nil || tool == .frame) }
+    private var hasDecoration: Bool { decoration != nil || watermark != nil }
+    private var showingDecoration: Bool {
+        hasDecoration && (tool == nil || tool == .frame || tool == .watermark)
+    }
     private var isWebPage: Bool {
         if case .webPage = item.state.kind { return true }
         return false
@@ -190,7 +198,10 @@ struct Editor: View {
         .tint(.lagoon)
         .task(id: cleanup) { await render() }
         .task(id: PreviewKey(image: result, edits: edits)) {
-            decoratedPreview = if let result, decoration != nil {
+            // Coalesce rapid slider and text updates before regenerating the preview.
+            try? await Task.sleep(for: .milliseconds(90))
+            guard !Task.isCancelled else { return }
+            decoratedPreview = if let result, hasDecoration {
                 export(result, preview: true)
             } else { nil }
         }
@@ -377,7 +388,7 @@ struct Editor: View {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         draft = nil
                         tool = selected ? nil : item
-                        if item == .frame { zoom = 1 }
+                        if item == .frame || item == .watermark { zoom = 1 }
                     }
                 } label: {
                     toolLabel(item.rawValue, symbol: item.symbol)
@@ -390,7 +401,7 @@ struct Editor: View {
                 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityHint(selected ? "收起选项，恢复滚动" : "展开选项")
-                .accessibilityIdentifier(item == .frame ? "frameTool" : item.rawValue)
+                .accessibilityIdentifier(item == .frame ? "frameTool" : item == .watermark ? "watermarkTool" : item.rawValue)
             }
         }
     }
@@ -437,6 +448,8 @@ struct Editor: View {
             }
         case .frame:
             frameOptions
+        case .watermark:
+            watermarkOptions
         case .hide, .outline:
             HStack {
                 Text("拖动框选，再点「\(tool.rawValue)」恢复滚动").font(.caption)
@@ -465,6 +478,74 @@ struct Editor: View {
                     }
                 }.pickerStyle(.segmented)
             }
+            if decoration?.style.isPhone == true {
+                Picker("屏幕样式", selection: Binding(
+                    get: { decoration?.screenStyle ?? .full },
+                    set: { decoration?.screen = $0 == .full ? nil : $0 }
+                )) {
+                    ForEach(FrameDecoration.Screen.allCases, id: \.self) { screen in
+                        Text(screen.title).tag(screen)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("phoneScreenStyle")
+            }
+        }
+    }
+
+    private var watermarkOptions: some View {
+        VStack(spacing: 8) {
+            Toggle("添加水印", isOn: Binding(
+                get: { watermark != nil },
+                set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
+            ))
+            .accessibilityIdentifier("watermarkEnabled")
+            if watermark != nil {
+                TextField("水印文字", text: Binding(
+                    get: { watermark?.text ?? "" },
+                    set: { watermark?.text = String($0.prefix(80)) }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.done)
+                .accessibilityIdentifier("watermarkText")
+                HStack {
+                    Picker("颜色", selection: Binding(
+                        get: { watermark?.ink ?? .white },
+                        set: { watermark?.ink = $0 }
+                    )) {
+                        ForEach(Watermark.Ink.allCases, id: \.self) { ink in
+                            Text(ink.title).tag(ink)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("watermarkColor")
+                    Spacer()
+                    Picker("位置", selection: Binding(
+                        get: { watermark?.position ?? .bottomRight },
+                        set: { watermark?.position = $0 }
+                    )) {
+                        ForEach(Watermark.Position.allCases, id: \.self) { position in
+                            Text(position.title).tag(position)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("watermarkPosition")
+                }
+                HStack {
+                    Text("大小").font(.caption)
+                    Slider(value: Binding(
+                        get: { watermark?.size ?? 0.04 },
+                        set: { watermark?.size = $0 }
+                    ), in: 0.02...0.10, step: 0.005)
+                    .accessibilityLabel("水印大小")
+                    Text("透明度").font(.caption)
+                    Slider(value: Binding(
+                        get: { watermark?.opacity ?? 0.65 },
+                        set: { watermark?.opacity = $0 }
+                    ), in: 0.15...1, step: 0.05)
+                    .accessibilityLabel("水印透明度")
+                }
+            }
         }
     }
 
@@ -472,7 +553,8 @@ struct Editor: View {
         let selected = decoration?.style == style
         return Button {
             if let style {
-                decoration = FrameDecoration(style: style, thickness: decoration?.thickness ?? .regular)
+                decoration = FrameDecoration(style: style, thickness: decoration?.thickness ?? .regular,
+                                             screen: style.isPhone ? decoration?.screen : nil)
             } else {
                 decoration = nil
             }
@@ -550,7 +632,7 @@ struct Editor: View {
     }
 
     private func export(_ image: UIImage, thumbnail: Bool = false, preview: Bool = false) -> UIImage {
-        if !thumbnail, !preview, top == 0, bottom == 0, marks.isEmpty, decoration == nil { return image }
+        if !thumbnail, !preview, top == 0, bottom == 0, marks.isEmpty, !hasDecoration { return image }
         let w = image.size.width
         let h = image.size.height
         let cropTop = floor(h * top)
@@ -569,6 +651,7 @@ struct Editor: View {
             let ctx = renderer.cgContext
             ctx.scaleBy(x: scale, y: scale)
             if let decoration, let layout { decoration.draw(in: ctx, layout: layout) }
+            ctx.saveGState()
             ctx.clip(to: content)
             ctx.translateBy(x: content.minX, y: content.minY - cropTop)
             image.draw(at: .zero)
@@ -582,7 +665,43 @@ struct Editor: View {
                     ctx.stroke(rect, width: w / 120)
                 }
             }
+            ctx.restoreGState()
+            if let watermark {
+                drawWatermark(watermark, in: content, context: ctx)
+            }
         }
+    }
+
+    private func drawWatermark(_ watermark: Watermark, in content: CGRect, context: CGContext) {
+        let text = watermark.visibleText
+        guard !text.isEmpty else { return }
+        let available = watermark.availableRect(in: content)
+        guard available.width > 0, available.height > 0 else { return }
+        let color: UIColor
+        switch watermark.ink {
+        case .white: color = .white
+        case .black: color = .black
+        case .mint: color = UIColor(red: 0.40, green: 0.92, blue: 0.76, alpha: 1)
+        }
+        func label(fontSize: CGFloat) -> NSAttributedString {
+            NSAttributedString(string: text, attributes: [
+                .font: UIFont.systemFont(ofSize: max(0.1, fontSize), weight: .semibold),
+                .foregroundColor: color,
+                .strokeColor: watermark.ink == .black ? UIColor.white : UIColor.black,
+                .strokeWidth: -2
+            ])
+        }
+        let initial = min(content.width, content.height) * CGFloat(watermark.size)
+        let sample = label(fontSize: initial)
+        let measured = sample.size()
+        let fit = min(1, available.width / max(1, measured.width), available.height / max(1, measured.height))
+        let fitted = label(fontSize: initial * fit)
+        let rect = watermark.textRect(size: fitted.size(), in: content)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: content)
+        context.setAlpha(CGFloat(watermark.opacity))
+        fitted.draw(at: rect.origin)
     }
 
     private func prepareShare(_ image: UIImage) {

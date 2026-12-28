@@ -5,6 +5,67 @@ struct Mark: Codable, Equatable, Sendable {
     let hide: Bool
 }
 
+struct Watermark: Codable, Equatable, Sendable {
+    enum Ink: String, CaseIterable, Codable, Sendable {
+        case white, black, mint
+        var title: String {
+            switch self {
+            case .white: "白色"
+            case .black: "黑色"
+            case .mint: "薄荷绿"
+            }
+        }
+    }
+
+    enum Position: String, CaseIterable, Codable, Sendable {
+        case topLeft, topRight, center, bottomLeft, bottomRight
+        var title: String {
+            switch self {
+            case .topLeft: "左上"
+            case .topRight: "右上"
+            case .center: "居中"
+            case .bottomLeft: "左下"
+            case .bottomRight: "右下"
+            }
+        }
+    }
+
+    var text = "ScrollSee"
+    var ink = Ink.white
+    var position = Position.bottomRight
+    var size = 0.04
+    var opacity = 0.65
+
+    var visibleText: String {
+        String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+            .components(separatedBy: .newlines).joined(separator: " ")
+    }
+
+    func availableRect(in content: CGRect) -> CGRect {
+        let padding = min(content.width, content.height) * 0.035
+        return content.insetBy(dx: padding, dy: padding)
+    }
+
+    func textRect(size: CGSize, in content: CGRect) -> CGRect {
+        let area = availableRect(in: content)
+        let width = min(size.width, area.width)
+        let height = min(size.height, area.height)
+        let x: CGFloat
+        let y: CGFloat
+        switch position {
+        case .topLeft, .bottomLeft: x = area.minX
+        case .topRight, .bottomRight: x = area.maxX - width
+        case .center: x = area.midX - width / 2
+        }
+        switch position {
+        case .topLeft, .topRight: y = area.minY
+        case .bottomLeft, .bottomRight: y = area.maxY - height
+        case .center: y = area.midY - height / 2
+        }
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+}
+
 struct Edits: Codable, Equatable, Sendable {
     var cleanup = Cleanup()
     var cuts: [Range<Int>]?
@@ -12,6 +73,7 @@ struct Edits: Codable, Equatable, Sendable {
     var bottom = 0.0
     var marks = [Mark]()
     var decoration: FrameDecoration?
+    var watermark: Watermark?
 }
 
 struct Recent: Identifiable, Sendable {
