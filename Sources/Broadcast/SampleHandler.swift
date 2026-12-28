@@ -72,12 +72,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
             complete(automatic: false)
             return fail("已达到单次采集上限，请返回 ScrollSee 查看")
         }
-        let scale = min(1, 900 / frame.extent.width)
-        let url = directory.appendingPathComponent(String(format: "%04d.jpg", count))
+        // Motion detection uses only a tiny gray sample; the saved frame must
+        // retain every pixel ReplayKit supplies. PNG avoids JPEG ringing on text.
+        let url = directory.appendingPathComponent(String(format: "%04d.png", count))
         do {
-            try context.writeJPEGRepresentation(
-                of: frame.transformed(by: CGAffineTransform(scaleX: scale, y: scale)),
-                to: url, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:])
+            try autoreleasepool {
+                try context.writePNGRepresentation(
+                    of: frame, to: url, format: .RGBA8,
+                    colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                    options: [:])
+            }
             count += 1
             if motion.shouldRestartDeadline {
                 // Give iOS the deadline while frames are still arriving. Each new

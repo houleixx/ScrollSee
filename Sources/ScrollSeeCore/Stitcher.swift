@@ -44,22 +44,38 @@ struct Stitcher {
         // Anchor the overlap at the bottom of the first image and top of the second.
         let maxShift = oldHeight - (height * 2 + 4) / 5
         func endRow(_ delta: Int) -> Int { min(oldHeight - delta, newHeight) - inset }
+        // Contrast depends only on the incoming row, not on the candidate shift.
+        // Calculate it once per row instead of once per pixel for every candidate.
+        var rowContrast = [Int](repeating: -1, count: newHeight)
+        let samplePositions = (0..<64).map { $0 * 16 + ($0 * 7) % 16 }
         var best = Int.max
         var shift = 0
         for delta in 0...maxShift {
             let span = endRow(delta) - inset
+            let offset = delta * 16
             var error = 0
-            var contrast = 0
-            for i in 0..<64 {
-                let row = (inset + (span * (i * 16 + (i * 7) % 16)) / 1024) * 16
+            for position in samplePositions {
+                let row = (inset + span * position / 1024) * 16
                 for x in 0..<16 {
-                    let a = next[row + x]
-                    error += min(70, abs(a - signature[row + delta * 16 + x]))
-                    contrast += min(70, abs(a - next[row + (x + 1) % 16]))
+                    error += min(70, abs(next[row + x] - signature[row + offset + x]))
                 }
                 if error >= best { break }
             }
-            if error < best && contrast > 1800 && error * 3 < contrast * 2 {
+            guard error < best else { continue }
+            var contrast = 0
+            for position in samplePositions {
+                let y = inset + span * position / 1024
+                if rowContrast[y] < 0 {
+                    let row = y * 16
+                    var value = 0
+                    for x in 0..<16 {
+                        value += min(70, abs(next[row + x] - next[row + (x + 1) % 16]))
+                    }
+                    rowContrast[y] = value
+                }
+                contrast += rowContrast[y]
+            }
+            if contrast > 1800 && error * 3 < contrast * 2 {
                 best = error
                 shift = delta
                 if best == 0 { break }

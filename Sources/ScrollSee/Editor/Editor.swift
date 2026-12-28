@@ -42,7 +42,8 @@ struct Editor: View {
     @State private var marks = [Mark]()
     @State private var redo = [Mark]()
     @State private var draft: CGRect?
-    @State private var share: UIImage?
+    @State private var share: URL?
+    @State private var showingShare = false
     @State private var message: String?
     @State private var failed: String?
     @State private var zoom = 1.0
@@ -152,10 +153,14 @@ struct Editor: View {
                             Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
                         }
                         Button("复制", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.image = export(result)
+                            guard let data = export(result).pngData() else {
+                                message = "图片编码失败"
+                                return
+                            }
+                            UIPasteboard.general.setData(data, forPasteboardType: "public.png")
                             message = "已复制图片"
                         }.disabled(working)
-                        Button("分享", systemImage: "square.and.arrow.up") { share = export(result) }.disabled(working)
+                        Button("分享", systemImage: "square.and.arrow.up") { prepareShare(result) }.disabled(working)
                     }
                 }
             }
@@ -184,8 +189,11 @@ struct Editor: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } })) {
-            if let share { ShareSheet(image: share) }
+        .sheet(isPresented: $showingShare, onDismiss: {
+            if let share { try? FileManager.default.removeItem(at: share) }
+            share = nil
+        }) {
+            if let share { ShareSheet(file: share) }
         }
         .alert(
             message ?? "", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })
@@ -414,6 +422,9 @@ struct Editor: View {
     }
 
     private func export(_ image: UIImage, thumbnail: Bool = false) -> UIImage {
+        // Most captures have no edits: avoid allocating and drawing another
+        // full-size long bitmap before lossless export.
+        if !thumbnail, top == 0, bottom == 0, marks.isEmpty { return image }
         let w = image.size.width
         let h = image.size.height
         let format = UIGraphicsImageRendererFormat()
@@ -437,6 +448,22 @@ struct Editor: View {
                     ctx.stroke(rect, width: w / 120)
                 }
             }
+        }
+    }
+
+    private func prepareShare(_ image: UIImage) {
+        guard let data = export(image).pngData() else {
+            message = "图片编码失败"
+            return
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScrollSee-\(UUID().uuidString).png")
+        do {
+            try data.write(to: url, options: .atomic)
+            share = url
+            showingShare = true
+        } catch {
+            message = "无法生成分享文件，请检查剩余空间。"
         }
     }
 

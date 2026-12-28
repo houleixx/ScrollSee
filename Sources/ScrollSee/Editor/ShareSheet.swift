@@ -1,9 +1,9 @@
 import SwiftUI
 
 struct ShareSheet: UIViewControllerRepresentable {
-    let image: UIImage
+    let file: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        UIActivityViewController(activityItems: [file], applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

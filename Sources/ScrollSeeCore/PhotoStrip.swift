@@ -36,13 +36,19 @@ struct PhotoStrip: Sendable {
             let rotated = (5...8).contains(info[kCGImagePropertyOrientation] as? Int ?? 1)
             let cross = Double(vertical != rotated ? w : h)
             let ratio = Double(vertical != rotated ? h : w) / cross
-            return (source, min(cross, 2000 / max(1, ratio)), ratio)
+            // Retain original pixels unless the frame/canvas budget requires reduction.
+            let frameSide = min(16000 / max(1, ratio), sqrt(11_980_000 / ratio))
+            return (source, min(cross, frameSide), ratio)
         }
         let extent = sources.reduce(0.0) { $0 + $1.2 }
         let side = Int(min(sources.map { $0.1 }.min()!, 15980 / extent, sqrt(13_980_000 / extent)))
         guard side >= (vertical ? 64 : 16) else { throw StitchError.size }
 
-        var frames = [Frame]()
+        // Only the two frames around the current seam can still be modified.
+        // Finalize earlier frames immediately instead of retaining both their
+        // decoded pixel arrays and a second full array of CGImages.
+        var previous: Frame?
+        var completed = [CGImage]()
         var ranges = [Range<Int>]()
         var missing = 0
         var previousPixels = [UInt32]()
@@ -58,7 +64,7 @@ struct PhotoStrip: Sendable {
                         [
                             kCGImageSourceCreateThumbnailFromImageAlways: true,
                             kCGImageSourceCreateThumbnailWithTransform: true,
-                            kCGImageSourceThumbnailMaxPixelSize: min(2000, max(side, length)),
+                            kCGImageSourceThumbnailMaxPixelSize: max(side, length),
                         ] as CFDictionary)
                 else { throw StitchError.unreadable }
                 return try Frame(
@@ -69,14 +75,14 @@ struct PhotoStrip: Sendable {
                 if frame.pixels == previousPixels { continue }
                 previousPixels = frame.pixels
             }
-            if !vertical || frames.isEmpty { frame.squareTopCorners() }
+            if !vertical || previous == nil { frame.squareTopCorners() }
             if cleanup.homeIndicator { frame.removeHomeIndicator() }
             var start = 0
             if vertical {
                 let signature = frame.signature
                 let masks = frame.overlays(cleanup)
-                if let old = frames.last {
-                    let i = frames.count - 1
+                if let old = previous {
+                    let i = ranges.count - 1
                     if let dy = Stitcher.offset(
                         previousSignature, signature, oldHeight: old.height, newHeight: length),
                         dy + length > old.height, (old.height + dy) / 2 > ranges[i].lowerBound
@@ -86,7 +92,7 @@ struct PhotoStrip: Sendable {
                         start = seam - dy
                         Stitcher.repair(old, frame, masks: previousMasks, newMasks: masks, dy: dy) {
                             first, index, pixel in
-                            if first { frames[i].pixels[index] = pixel } else { frame.pixels[index] = pixel }
+                            if first { previous?.pixels[index] = pixel } else { frame.pixels[index] = pixel }
                         }
                     } else {
                         missing += 1
@@ -95,13 +101,19 @@ struct PhotoStrip: Sendable {
                 previousSignature = signature
                 previousMasks = masks
             }
+            if let finished = previous {
+                completed.append(try Stitcher.image(finished.pixels, width: finished.width))
+            }
             ranges.append(start..<length)
-            frames.append(frame)
+            previous = frame
         }
-        images = try frames.map { try Stitcher.image($0.pixels, width: $0.width) }
+        if let finished = previous {
+            completed.append(try Stitcher.image(finished.pixels, width: finished.width))
+        }
+        images = completed
         automatic = ranges
         unmatched = missing
-        duplicates = data.count - frames.count
+        duplicates = data.count - completed.count
     }
 
     @concurrent func compose(_ cuts: [Range<Int>]) async throws -> CGImage {
