@@ -65,9 +65,9 @@
 .phone:has(.tutorialEntry) .card>:is(.row,.session){background:var(--paper);box-shadow:inset 0 0 0 1px var(--action-edge);border:0;border-radius:18px}
 .phone:has(.tutorialEntry) :is(.row+.row,.session+.session){margin-top:10px}
 .phone:has(.tutorialEntry) .row>svg{color:var(--action-ink);stroke-width:3}
-.phone:has(.tutorialEntry) .session{padding:0;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.phone:has(.tutorialEntry) .card>.session{padding:0;gap:10px;background:transparent;box-shadow:none;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .phone .session button{scroll-snap-align:start;flex:none}
-.phone .session button:first-child{width:100%;padding:12px 16px}
+.phone .session button:first-child{width:100%;padding:12px 16px;background:var(--paper);border-radius:18px;box-shadow:inset 0 0 0 1px var(--action-edge)}
 .phone .session button:first-child span{flex:1}
-.phone .session .swipeDelete{width:80px;align-self:stretch;background:#c93232;color:white}
+.phone .session .swipeDelete{width:78px;align-self:stretch;background:#cc262b;color:white;border-radius:18px;font-weight:600}
 .phone:has(.tutorialEntry) button:active{filter:brightness(.86)}

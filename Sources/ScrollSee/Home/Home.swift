@@ -13,6 +13,7 @@ struct Home: View {
     @State private var folders = [URL]()
     @State private var recent = [Recent]()
     @State private var current: Recent?
+    @State private var revealedRow: URL?
     @State private var deleting: Recent?
     @State private var loading = false
     @State private var error: String?
@@ -86,11 +87,8 @@ struct Home: View {
                     .buttonStyle(.borderless)
                     .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: recent.isEmpty ? 0 : 12, trailing: 20))
                     ForEach(recent) { item in
-                        RecentRow(item: item) { open(item) }
+                        RecentRow(item: item, revealed: $revealedRow) { open(item) } delete: { deleting = item }
                             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button("删除") { deleting = item }.tint(.red)
-                            }
                     }
                     VStack(alignment: .leading, spacing: 20) {
                         VStack(alignment: .leading, spacing: 15) {
@@ -353,10 +351,77 @@ struct Home: View {
 
 private struct RecentRow: View {
     let item: Recent
+    @Binding var revealed: URL?
     let open: () -> Void
+    let delete: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var inset: CGFloat = 0
+    private let buttonWidth: CGFloat = 78
+    private let spacing: CGFloat = 10
+
+    private struct Snap: ScrollTargetBehavior {
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            let travel = context.contentSize.width - context.containerSize.width
+            target.rect.origin.x = target.rect.minX > travel / 2 ? travel : 0
+        }
+    }
 
     var body: some View {
-        Button(action: open) {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: spacing) {
+                    entry
+                        .padding(.leading, inset)
+                        .containerRelativeFrame(.horizontal)
+                        .id(item.id)
+                        .background {
+                            GeometryReader { geometry in
+                                let offset = geometry.frame(in: .scrollView(axis: .horizontal)).minX
+                                Color.clear.onChange(of: offset) { previous, position in
+                                    // Keep the thumbnail and date inside the card as the action slides in.
+                                    let travel = buttonWidth + spacing
+                                    inset = min(travel, max(0, -position))
+                                    if inset > travel / 2 && -previous <= travel / 2 {
+                                        revealed = item.id
+                                    } else if inset <= travel / 2 && revealed == item.id {
+                                        revealed = nil
+                                    }
+                                }
+                            }
+                        }
+                    Button(role: .destructive, action: confirmDeletion) {
+                        Text("删除").font(.headline).foregroundStyle(.white)
+                            .frame(width: buttonWidth).frame(maxHeight: .infinity)
+                            .background(Color(red: 0.8, green: 0.15, blue: 0.17), in: entryShape)
+                            .contentShape(entryShape)
+                    }
+                    .buttonStyle(HomePressStyle())
+                    .accessibilityIdentifier("removeCapture")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(Snap())
+            .onChange(of: revealed) { old, new in
+                if old == item.id && new != item.id {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                        proxy.scrollTo(item.id, anchor: .leading)
+                    }
+                }
+            }
+        }
+    }
+
+    private func confirmDeletion() {
+        revealed = nil
+        delete()
+    }
+
+    private var entry: some View {
+        Button {
+            if revealed != nil { revealed = nil } else { open() }
+        } label: {
             HStack(spacing: 12) {
                 Color.page.frame(width: 48, height: 60)
                     .overlay {
@@ -370,6 +435,7 @@ private struct RecentRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.state.created.formatted(date: .numeric, time: .shortened))
                         .font(.subheadline.weight(.semibold))
+                        .minimumScaleFactor(0.85)
                     Text(item.state.status).font(.footnote).foregroundStyle(Color.lagoon)
                 }
                 Spacer(minLength: 0)
@@ -380,6 +446,7 @@ private struct RecentRow: View {
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("recentCapture")
+        .accessibilityAction(named: "删除", confirmDeletion)
     }
 }
 
@@ -400,6 +467,8 @@ private struct HomePressStyle: ButtonStyle {
     }
 }
 
+private var entryShape: RoundedRectangle { RoundedRectangle(cornerRadius: 18) }
+
 private extension View {
     func actionSurface<S: InsettableShape>(_ shape: S) -> some View {
         foregroundStyle(Color.actionInk)
@@ -409,7 +478,7 @@ private extension View {
     }
 
     nonisolated func entrySurface() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18)
+        let shape = entryShape
         return background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
             .overlay(shape.strokeBorder(Color.actionInk.opacity(0.26)))
     }
