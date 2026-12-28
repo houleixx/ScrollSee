@@ -8,12 +8,27 @@ struct CaptureMotion {
     private var lastMovement = -Double.infinity
     private(set) var paused = false
     private(set) var scrolled = false
+    private var displacement = 0
+    private(set) var sceneChanged = false
+    private(set) var confirmed = false
+    var shouldRestartDeadline: Bool { confirmed && scrolled }
 
     mutating func shouldWrite(_ sample: [UInt8], at seconds: Double) -> Bool {
         scrolled = false
+        sceneChanged = false
         guard seconds.isFinite, sample.count == Self.width * Self.height else { return false }
         if reference.isEmpty || seconds < lastMovement || moved(sample) {
-            scrolled = !reference.isEmpty && seconds >= lastMovement && verticallyAligned(sample)
+            if !reference.isEmpty, seconds >= lastMovement, let shift = verticalShift(sample) {
+                scrolled = true
+                displacement += shift
+                // A few rows of movement are common while dismissing the system picker.
+                // Accumulate slow swipes, without counting a bounce in the opposite direction.
+                if abs(displacement) >= Self.height / 24 { confirmed = true }
+            } else if !reference.isEmpty && (seconds < lastMovement || sceneReplaced(sample)) {
+                sceneChanged = true
+                displacement = 0
+                confirmed = false
+            }
             reference = sample
             lastMovement = seconds
             paused = false
@@ -24,9 +39,20 @@ struct CaptureMotion {
         return !paused && sample != reference
     }
 
+    private func sceneReplaced(_ sample: [UInt8]) -> Bool {
+        var changed = 0
+        for y in stride(from: 24, to: 168, by: 4) {
+            for x in stride(from: 8, to: 40, by: 4) {
+                let i = y * Self.width + x
+                if abs(Int(sample[i]) - Int(reference[i])) > 32 { changed += 1 }
+            }
+        }
+        return changed > 96
+    }
+
     // A page change or the dismissal of Control Centre should not start the countdown.
     // Search both scroll directions and compare each shift with the stationary error.
-    private func verticallyAligned(_ sample: [UInt8]) -> Bool {
+    private func verticalShift(_ sample: [UInt8]) -> Int? {
         for distance in 1...86 {
             for shift in [distance, -distance] {
                 let lower = max(24, 24 - shift)
@@ -42,11 +68,11 @@ struct CaptureMotion {
                     }
                 }
                 let span = upper - lower
-                if stationary > span * 4 && aligned * 4 < stationary * 3 &&
-                    (detail > span * 3 || aligned < span * 2) { return true }
+                if stationary > span * 4 && aligned < span * 45 && aligned * 4 < stationary * 3 &&
+                    (detail > span * 3 || aligned < span * 2) { return shift }
             }
         }
-        return false
+        return nil
     }
 
     private func moved(_ sample: [UInt8]) -> Bool {

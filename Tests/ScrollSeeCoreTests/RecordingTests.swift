@@ -64,7 +64,23 @@
             }
             _ = motion.shouldWrite(sample, at: Double(index) / 5)
             #expect(motion.scrolled == (1...3).contains(index), "offset \(offset)")
+            #expect(motion.shouldRestartDeadline == (2...3).contains(index), "offset \(offset)")
         }
+    }
+
+    @Test func rejectDriftButKeepShortScroll() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (index, offset) in [0, 2, 2].enumerated() {
+            try encoded(screenshot(offset)).write(to: folder.appendingPathComponent("\(index).jpg"))
+        }
+        await #expect(throws: StitchError.overlap) {
+            _ = try await Source.recording(folder).render(Cleanup())
+        }
+        try encoded(screenshot(58)).write(to: folder.appendingPathComponent("3.jpg"))
+        let (image, _) = try await Source.recording(folder).render(Cleanup())
+        #expect(image.height == 902)
     }
 
     @Test func recordingPipeline() async throws {

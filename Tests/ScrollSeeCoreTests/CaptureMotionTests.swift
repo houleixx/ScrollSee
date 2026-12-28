@@ -58,3 +58,23 @@ import Testing
     _ = gate.shouldWrite(blank.map { _ in 31 }, at: 4)
     #expect(!gate.scrolled)
 }
+
+@Test func countdownRequiresTravelAndCancelsOnSceneChange() {
+    var motion = CaptureMotion()
+    func page(_ offset: Int) -> [UInt8] {
+        (0..<(48 * 192)).map { i in
+            let y = i / 48 + offset
+            return UInt8((y * 73 + (i % 48) * y * 13) % 241)
+        }
+    }
+    for (i, offset) in [0, 3, 1, 2, 4, 6, 8, 10].enumerated() {
+        _ = motion.shouldWrite(page(offset), at: Double(i) / 5)
+        #expect(motion.shouldRestartDeadline == (offset >= 8))
+    }
+    _ = motion.shouldWrite([UInt8](repeating: 255, count: 48 * 192), at: 2)
+    #expect(motion.sceneChanged)
+    #expect(!motion.shouldRestartDeadline)
+    _ = motion.shouldWrite(page(0), at: 3)
+    _ = motion.shouldWrite(page(1), at: 3.2)
+    #expect(!motion.shouldRestartDeadline)
+}

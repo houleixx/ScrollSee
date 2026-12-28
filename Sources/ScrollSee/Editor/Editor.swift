@@ -56,10 +56,16 @@ struct Editor: View {
                     ProgressView("正在拼接画面…")
                     Spacer()
                 } else if let failed {
-                    ContentUnavailableView(
-                        "无法完成拼接", systemImage: "rectangle.on.rectangle.slash",
-                        description: Text(failed))
-                    Button("重试") { Task { await render() } }
+                    ContentUnavailableView {
+                        Label("无法完成拼接", systemImage: "rectangle.on.rectangle.slash")
+                    } description: {
+                        Text(failed)
+                    } actions: {
+                        Button("重试") { Task { await render() } }
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.large)
+                    }
                 } else if let result {
                     preview(result)
                         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14))

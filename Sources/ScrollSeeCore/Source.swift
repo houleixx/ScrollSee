@@ -103,7 +103,11 @@ enum Source: Sendable {
             }
             guard reader.status == .completed else { throw reader.error ?? StitchError.unreadable }
         }
-        if let pending { try stitch.append(pending) }
+        if let pending {
+            // A tiny drift in the last frame alone does not establish a scrolling page.
+            let minimum = stitch.matches == 0 ? max(3, pending.height / 100) : 2
+            try stitch.append(pending, minimumShift: minimum)
+        }
         guard total == 1 || stitch.matches > 0 else { throw StitchError.overlap }
         return (try stitch.image(), stitch.skipped + dropped)
     }

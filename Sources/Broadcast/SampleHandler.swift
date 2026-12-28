@@ -71,7 +71,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 of: frame.transformed(by: CGAffineTransform(scaleX: scale, y: scale)),
                 to: url, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:])
             count += 1
-            if motion.scrolled {
+            if motion.sceneChanged { deadline.cancel() }
+            if motion.shouldRestartDeadline {
                 deadline.restart { [weak self] in self?.complete(automatic: true) }
             }
         } catch { fail(error.localizedDescription) }
