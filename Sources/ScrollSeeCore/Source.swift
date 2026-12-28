@@ -40,6 +40,7 @@ enum Source: Sendable {
         }
         func prepare(_ image: CGImage) throws -> Frame {
             var frame = try Frame(image)
+            frame.squareTopCorners()
             if options.homeIndicator { frame.removeHomeIndicator() }
             return frame
         }

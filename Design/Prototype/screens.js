@@ -70,14 +70,14 @@ function broadcast(n){
 }
 function editor(n=20){
  const modes=[21,23,24,25],active=n===26?24:modes.includes(n)?n:null
- const switches=['底部指示条','滚动条'].map((t,i)=>'<button class="switch" role="switch" aria-checked="'+(n!==21)+'" data-clean="'+i+'">'+t+'<i></i></button>').join('')
+ const switches=['底部指示条','滚动条'].map((t,i)=>'<button class="switch" role="switch" aria-checked="'+(i===1)+'" data-clean="'+i+'">'+t+'<i></i></button>').join('')
  const adjust=n===23?'<div class="drawBar"><span>拖动剪刀裁剪上下边缘</span><button class="simple" data-reset>重置裁剪</button></div>':
  !active?'':active===21?'<div class="toggles">'+switches+'</div><small class="tip">用相邻画面补全遮挡，效果取决于重叠范围。</small>':
  '<div class="drawBar"><span>拖动框选'+(active===24?'隐私信息':'重点内容')+'</span>'+b(26,icon('Undo2'),'round')+b(25,icon('Redo2'),'round')+'</div><small class="tip">再点当前工具可滚动长图。</small>'
  return `<div class="editor">${nav('长图预览',b(29,'关闭'),'<div class="exportIcons">'+(n===22?round(20,'MoveHorizontal'):'')+b(32,icon('Copy',20),'round copyImage')+b(33,icon('Share',20),'round shareImage')+'</div>')}
  <div class="canvas ${n===22?'zoom':''} ${[24,25,26].includes(n)?'draw':''} ${n===23?'crop':''}" data-mode="${active||0}">
  <div class="scroll">${n===52?'<div class="panorama">'+scene(0)+scene(1)+'</div>':article()}</div>
- ${[0,1].map(i=>'<div class="artifact a'+i+'" '+(n===21?'':'hidden')+'></div>').join('')}
+ ${[0,1].map(i=>'<div class="artifact a'+i+'" '+(n===21&&i===0?'':'hidden')+'></div>').join('')}
  ${[24,25,26].includes(n)?'<div class="coverMark"></div>':''}
  ${n===25?'<div class="redMark"></div>':''}
  ${n===23?'<div class="cropTop"><button class="snip" aria-label="顶部剪刀">'+icon('Scissors')+'</button></div><div class="cropBottom"><button class="snip" aria-label="底部剪刀">'+icon('Scissors')+'</button></div>':''}

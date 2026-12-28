@@ -69,6 +69,7 @@ struct PhotoStrip: Sendable {
                 if frame.pixels == previousPixels { continue }
                 previousPixels = frame.pixels
             }
+            if !vertical || frames.isEmpty { frame.squareTopCorners() }
             if cleanup.homeIndicator { frame.removeHomeIndicator() }
             var start = 0
             if vertical {

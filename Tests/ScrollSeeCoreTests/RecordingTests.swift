@@ -230,6 +230,47 @@
         #expect(out.height == 844)
     }
 
+    @Test func defaultCaptureEdges() async throws {
+        let ctx = try #require(
+            CGContext(
+                data: nil, width: 390, height: 844, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(bounds)
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.addPath(CGPath(roundedRect: bounds, cornerWidth: 42, cornerHeight: 42, transform: nil))
+        ctx.fillPath()
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(CGRect(x: 128, y: 8, width: 134, height: 5))
+        let data = try encoded(#require(ctx.makeImage()))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try data.write(to: folder.appendingPathComponent("0000.jpg"))
+        for source in [Source.photos([data]), .recording(folder)] {
+            let (image, _) = try await source.render(Cleanup())
+            let frame = try Frame(image)
+            #expect(frame.width == 390 && frame.height == 844)
+            #expect(frame.gray(195, 833) == 0)
+            #expect((0..<44).allSatisfy { y in
+                (0..<44).allSatisfy { x in frame.gray(x, y) > 248 && frame.gray(389 - x, y) > 248 }
+            })
+        }
+
+        // Square edges, a single corner decoration and paired boxes are content.
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(bounds)
+        ctx.setFillColor(gray: 0, alpha: 1)
+        for x in [180, 0, 350] {
+            ctx.fill(CGRect(x: x, y: 804, width: 40, height: 40))
+            var frame = try Frame(#require(ctx.makeImage()))
+            let original = frame.pixels
+            frame.squareTopCorners()
+            #expect(frame.pixels == original)
+        }
+    }
+
     @Test func horizontalOrderAndManualEdges() throws {
         let a = try encoded(screenshot(0))
         let b = try encoded(screenshot(310), scale: 2)

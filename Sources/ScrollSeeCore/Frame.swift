@@ -199,3 +199,56 @@ extension Frame {
         }
     }
 }
+
+extension Frame {
+    // A screen mask can already be baked into the capture. Only extend flat
+    // backgrounds across paired black arcs, leaving actual page content intact.
+    mutating func squareTopCorners() {
+        let limit = min(width / 6, height / 4)
+        let minimum = max(6, width / 60)
+        guard height > width, limit > minimum else { return }
+
+        func inset(_ edge: Int, step: Int, row: Int = 0) -> Int {
+            var n = 0
+            while n < limit, gray(edge + step * n, row) < 24 { n += 1 }
+            return n
+        }
+        let radius = inset(0, step: 1)
+        let tolerance = max(2, radius / 8)
+        guard radius >= minimum, radius < limit,
+            abs(inset(width - 1, step: -1) - radius) <= tolerance else { return }
+
+        // The antialiased fringe is widest where the arc meets the top edge.
+        let fringe = radius / 3 + 3
+        let background = pixels[radius + fringe]
+        func similar(_ pixel: UInt32) -> Bool {
+            for shift in [0, 8, 16] {
+                let difference = Int((pixel >> shift) & 255) - Int((background >> shift) & 255)
+                if abs(difference) > 16 { return false }
+            }
+            return true
+        }
+        guard gray(radius + fringe, 0) > 48 else { return }
+        var spans = [(Int, Int)]()
+        for y in 0..<limit {
+            let left = inset(0, step: 1, row: y)
+            let right = inset(width - 1, step: -1, row: y)
+            guard abs(left - right) <= tolerance else { return }
+            let start = y * width, end = start + width - 1
+            guard let l = (left...left + fringe).first(where: { similar(pixels[start + $0]) }),
+                let r = (right...right + fringe).first(where: { similar(pixels[end - $0]) }),
+                abs(l - r) <= tolerance,
+                l <= (spans.last?.0 ?? l) + 2, r <= (spans.last?.1 ?? r) + 2 else { return }
+            spans.append((l, r))
+            if l == 0 && r == 0 { break }
+        }
+        guard spans.count < limit, abs(spans.count - radius) <= radius / 2,
+            spans[spans.count / 2].0 < radius / 2,
+            spans[spans.count / 4].0 > radius / 8 else { return }
+        for (y, span) in spans.enumerated() {
+            let start = y * width, end = start + width - 1
+            for x in 0...span.0 { pixels[start + x] = background }
+            for x in 0...span.1 { pixels[end - x] = background }
+        }
+    }
+}
