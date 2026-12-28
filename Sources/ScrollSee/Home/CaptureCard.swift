@@ -3,33 +3,44 @@ import SwiftUI
 struct CaptureCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    let recording: Bool
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("滚动截图").font(.title.bold())
-            Text("录制开始后，切换页面\n并缓慢向上滑动。")
-                .font(.subheadline).lineSpacing(3).foregroundStyle(.white.opacity(0.9))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                CapturePicker().frame(width: 54, height: 54)
-                    .offset(x: -5, y: -5).background(.white, in: Circle()).clipShape(Circle())
-                Image(systemName: "arrow.left").font(.footnote.bold())
-                Text("开始录制").font(.footnote.weight(.medium))
-            }.padding(.top, 4)
+        VStack(alignment: .leading, spacing: 16) {
+            if recording {
+                Label("录制已开始", systemImage: "record.circle.fill")
+                    .font(.subheadline.bold())
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(.white.opacity(0.16), in: Capsule())
+                Text("请切换到要截图的 App")
+                    .font(.title2.bold())
+                Label("从屏幕底部上滑并停顿，选择目标 App，再慢慢向上滑动。", systemImage: "rectangle.on.rectangle")
+                    .font(.body).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("滚动截图").font(.title.bold())
+                    Text("点「开始直播」后，切换到要截图的 App，缓慢向上滑动。")
+                        .font(.subheadline).lineSpacing(3).foregroundStyle(.white.opacity(0.95))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.trailing, typeSize <= .large ? 100 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(alignment: .trailing) {
+                    if typeSize <= .large {
+                        PaperIllustration()
+                            .frame(width: 150, height: 190)
+                            .scaleEffect(0.68)
+                            .frame(width: 94, height: 86)
+                            .allowsHitTesting(false)
+                    }
+                }
+                startButton
+            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(22)
-        .background(alignment: .trailing) {
-            if typeSize <= .large {
-                GeometryReader { geo in
-                    if geo.size.width >= 346 {
-                        PaperIllustration()
-                            .frame(width: 138, height: 190)
-                            .position(x: geo.size.width - 82, y: geo.size.height / 2)
-                    }
-                }
-            }
-        }
+        .padding(20)
         .background(
             LinearGradient(
                 colors: [
@@ -40,6 +51,23 @@ struct CaptureCard: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
+
+    // Keep ReplayKit as the touch target across the whole visible button.
+    private var startButton: some View {
+        Label("开始滚动截图", systemImage: "record.circle")
+            .font(.headline.bold())
+            .foregroundStyle(Color(red: 0, green: 0.22, blue: 0.20))
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Color(red: 0.63, green: 1, blue: 0.87))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .background { CapturePicker() }
+            .contentShape(Capsule())
+            .clipShape(Capsule())
+            .shadow(color: .black.opacity(0.13), radius: 6, y: 3)
+    }
+
 }
 
 private struct PaperIllustration: View {

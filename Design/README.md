@@ -60,6 +60,7 @@ flowchart TD
 
 ### 设计预览
 
+首页「开始滚动截图」可打开系统录屏面板。倒计时结束后，仍在首页的用户会看到切换 App 的提示。查看模拟录制状态的[浅色提示](Screenshots/Active.png)和[深色提示](Screenshots/ActiveDark.png)。
 打开 [index.html](index.html) 切换浅色与深色主题，或查看 [图标尺寸表与 SVG 母版](AppIcon/README.md)。配色和图形源文件在 SwiftUI 的 Brand.swift 与 CaptureCard.swift 中。
 
 | 模式 | 首页 | 编辑器 |

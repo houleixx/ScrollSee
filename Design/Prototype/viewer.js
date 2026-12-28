@@ -84,6 +84,15 @@ document.addEventListener('click',e=>{
  let t=e.target, a=t.closest('button,[data-go]')
  if(t.closest('.tile'))return go(t.closest('.tile').dataset.go)
  if(t.closest('.poster'))return go(current+1)
+ if(t.closest('.count')){
+    const phone=t.closest('.phone')
+    phone.innerHTML=status(true)+home(false,true)+'<div class="homebar"></div>'
+    const panel=phone.querySelector('.hero')
+    panel.classList.add('live')
+    panel.dataset.go='11'
+    panel.innerHTML='<div class="liveLabel">'+icon('CircleDot',16)+'录制已开始</div><h2>请切换到要截图的 App</h2><p>从屏幕底部上滑并停顿，选择目标 App，再慢慢向上滑动。</p>'
+    return
+ }
  if(t.closest('.s16 .thumb')){
     const tiles=[...document.querySelectorAll('.s16 .thumb')],i=tiles.indexOf(a)
     if(chosen.includes(i))chosen=chosen.filter(x=>x!==i)

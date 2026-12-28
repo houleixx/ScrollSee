@@ -40,9 +40,9 @@ function guide(n){
 }
 function row(n,i,t,d){return b(n,'<i class="badge">'+icon(i,23)+'</i><div><b>'+t+'</b><small>'+d+'</small></div>'+icon('ChevronRight',18),'row')}
 function home(pending=false,allowed=false){
- return `<header>${logo(41)}<strong>ScrollSee</strong>${round(1,'CircleHelp')}${allowed?'':round(5,'Bell')}</header>
- <div class="body"><div class="hero"><h2>滚动截图</h2><p>录制开始后，切换页面<br>并缓慢向上滑动。</p>
- ${b(8,recDot+'开始录制','start')}<div class="sheetpic">${mini(0)}</div><div class="laser"></div></div>
+ return `<header>${logo(41)}<strong>ScrollSee</strong>${b(1,icon('CircleHelp',20)+'教程','tutorialEntry')}${allowed?'':round(5,'Bell')}</header>
+ <div class="body"><div class="hero"><h2>滚动截图</h2><p>点「开始直播」后，切换到要截图的 App，缓慢向上滑动。</p>
+ ${b(8,recDot+'开始滚动截图','start')}<div class="sheetpic">${mini(0)}</div><div class="laser"></div></div>
  <h3>从相册导入</h3><div class="card">${row(16,'Images','拼接截图','按顺序选择，最多 12 张')}${row(17,'Film','导入录屏','选择 60 秒内的竖屏视频')}</div>
  ${pending?'<h3>待处理录制</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<b>'+t+'</b>')+round(15,'Trash2')+'</div>').join('')+'</div>':
  '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，停留 2 秒自动完成采集。','点通知看长图，点红色标记结束录屏。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}

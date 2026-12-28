@@ -16,6 +16,7 @@ struct Home: View {
     @State private var loading = false
     @State private var error: String?
     @State private var notified = false
+    @State private var recording = false
     @State private var tutorial = false
     @State private var seen = Set<URL>()
 
@@ -23,14 +24,22 @@ struct Home: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text("ScrollSee").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        Spacer()
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                        Spacer(minLength: 0)
                         Button {
                             tutorial = true
                         } label: {
-                            Image(systemName: "questionmark.circle").font(.title3)
-                                .frame(width: 44, height: 44).background(.background, in: Circle())
+                            HStack(spacing: 5) {
+                                Image(systemName: "questionmark.circle").font(.title3)
+                                Text("教程").font(.subheadline.weight(.semibold))
+                            }
+                            .fixedSize()
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(.background, in: Capsule())
+                            .contentShape(Capsule())
                         }.accessibilityLabel("使用教程")
                         if !notified {
                             Button {
@@ -41,7 +50,13 @@ struct Home: View {
                             }.accessibilityLabel("开启完成通知")
                         }
                     }
-                    CaptureCard()
+                    CaptureCard(recording: recording)
+                        .onChange(of: recording) {
+                            if recording {
+                                UIAccessibility.post(notification: .announcement,
+                                    argument: "录制已开始，请切换到要截图的 App，缓慢向上滑动。")
+                            }
+                        }
                     Text("从相册导入").font(.headline).padding(.bottom, -8)
                     VStack(spacing: 0) {
                         PhotosPicker(
@@ -243,6 +258,12 @@ struct Home: View {
     }
 
     private func refresh() {
+        // The extension creates its pending directory only after the system countdown.
+        // Ignore old directories left behind by interrupted broadcasts.
+        let started = Inbox.sessions("pending").compactMap {
+            Double($0.deletingPathExtension().lastPathComponent)
+        }.max()
+        recording = started.map { (0..<30).contains(Date().timeIntervalSince1970 - $0) } ?? false
         let ready = Inbox.sessions("ready")
         if ready != sessions { sessions = ready }
         guard !tutorial, !loading, !chooseDirection else { return }
@@ -259,7 +280,7 @@ struct Home: View {
                 return
             }
         }
-        if !showing, let newest = ready.last, seen.insert(newest).inserted {
+        if !recording, !showing, let newest = ready.last, seen.insert(newest).inserted {
             open(.recording(newest))
         }
     }

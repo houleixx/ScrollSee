@@ -30,6 +30,10 @@ final class TutorialTests: XCTestCase {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 6))
+        let start = app.buttons["开始滚动截图"]
+        XCTAssertTrue(start.isHittable)
+        XCTAssertGreaterThan(start.frame.width, app.frame.width * 0.65)
+        XCTAssertGreaterThan(app.buttons["使用教程"].frame.width, 60)
         app.buttons["使用教程"].tap()
         XCTAssertTrue(app.staticTexts["长按屏幕录制"].waitForExistence(timeout: 4))
         app.buttons["跳过"].tap()
