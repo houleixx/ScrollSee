@@ -44,7 +44,7 @@ function home(pending=false,allowed=false){
  <div class="body"><div class="hero"><h2>滚动截图</h2><p>点「开始直播」后，切换到要截图的 App，缓慢向上滑动。</p>
  ${b(8,recDot+'开始滚动截图','start')}<div class="sheetpic">${mini(0)}</div><div class="laser"></div></div>
  <h3>从相册导入</h3><div class="card">${row(16,'Images','拼接截图','按顺序选择，最多 12 张')}${row(17,'Film','导入录屏','选择 60 秒内的竖屏视频')}</div>
- ${pending?'<h3>最近截图</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<span><b>'+t+'</b><small>'+(i?'已保存':'已编辑')+'</small></span>')+round(15,'Trash2')+'</div>').join('')+'</div>':
+ ${pending?'<h3>最近截图</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<span><b>'+t+'</b><small>'+(i?'已保存':'已编辑')+'</small></span>'+icon('ChevronRight',18))+b(15,'删除','swipeDelete')+'</div>').join('')+'</div>':
  '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，停留 2 秒自动完成采集。','点红色标记结束录屏，再点通知看长图。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
  <div class="privacy">${icon('ShieldCheck',15)} 仅在本机处理，不录制声音</div></div>`
 }

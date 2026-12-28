@@ -264,6 +264,8 @@ extension Frame {
     mutating func fillStatusBarCorners() {
         guard height >= width * 19 / 10 else { return }
         let color = pixels[(width / 80) * width + width / 5]
+        // The transition may leave wallpaper across the full edge above the icons.
+        for i in 0..<((width / 100) * width) { pixels[i] = color }
         // Fixed safe margins in thousandths of the screen width. Narrow the
         // fill before the clock and cellular icons, leaving those pixels intact.
         let margins = [

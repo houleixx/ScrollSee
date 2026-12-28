@@ -17,96 +17,99 @@ struct Home: View {
     @State private var loading = false
     @State private var error: String?
     @State private var notified = false
-    @State private var testingNotice = false
     @State private var recording = false
     @State private var tutorial = false
     @AppStorage("lastOpenedRecording") private var lastOpenedRecording = 0.0
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(spacing: 8) {
-                        Text("ScrollSee").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                            .lineLimit(1).minimumScaleFactor(0.65)
-                        Spacer(minLength: 0)
-                        Button {
-                            tutorial = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "questionmark.circle").font(.title3)
-                                Text("教程").font(.subheadline.weight(.semibold))
-                            }
-                            .fixedSize()
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .actionSurface(Capsule())
-                            .contentShape(Capsule())
-                        }.accessibilityLabel("使用教程")
-                        if notified {
-                            Menu {
-                                Button("发送测试通知（5 秒后）", systemImage: "bell") {
-                                    Task { await testNotice() }
-                                }
-                                .disabled(testingNotice)
-                                Button("系统通知设置", systemImage: "gearshape") {
-                                    Task { await openNotificationSettings() }
-                                }
-                            } label: {
-                                Image(systemName: "bell").font(.headline)
-                                    .frame(width: 44, height: 44).actionSurface(Circle())
-                            }.accessibilityLabel("通知")
-                        } else {
+            List {
+                Group {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack(spacing: 8) {
+                            Text("ScrollSee").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                                .lineLimit(1).minimumScaleFactor(0.65)
+                            Spacer(minLength: 0)
                             Button {
-                                Task { await checkNotifications(fromButton: true) }
+                                tutorial = true
                             } label: {
-                                Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
-                                    .fixedSize().padding(.horizontal, 8)
-                                    .frame(minHeight: 44).actionSurface(Capsule())
-                            }.accessibilityLabel("开启完成通知")
-                        }
-                    }
-                    if testingNotice {
-                        Text("测试通知将在 5 秒后发出，请切换到其他 App 查看横幅。")
-                            .font(.subheadline).foregroundStyle(Color.lagoon)
-                    }
-                    CaptureCard(recording: recording)
-                        .onChange(of: recording) {
-                            if recording {
-                                UIAccessibility.post(notification: .announcement,
-                                    argument: "录制已开始，请切换到要截图的 App，缓慢向上滑动。")
+                                HStack(spacing: 5) {
+                                    Image(systemName: "questionmark.circle").font(.title3)
+                                    Text("教程").font(.subheadline.weight(.semibold))
+                                }
+                                .fixedSize()
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .actionSurface(Capsule())
+                                .contentShape(Capsule())
+                            }.accessibilityLabel("使用教程")
+                            if notified {
+                                Button {
+                                    Task { await openNotificationSettings() }
+                                } label: {
+                                    Image(systemName: "bell").font(.headline)
+                                        .frame(width: 44, height: 44).actionSurface(Circle())
+                                }.accessibilityLabel("系统通知设置")
+                            } else {
+                                Button {
+                                    Task { await checkNotifications(fromButton: true) }
+                                } label: {
+                                    Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
+                                        .fixedSize().padding(.horizontal, 8)
+                                        .frame(minHeight: 44).actionSurface(Capsule())
+                                }.accessibilityLabel("开启完成通知")
                             }
                         }
-                    Text("从相册导入").font(.headline).padding(.bottom, -8)
-                    VStack(spacing: 10) {
-                        PhotosPicker(
-                            selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
-                            matching: .images
-                        ) {
-                            row("photo.stack", "拼接截图", "上下去重或左右拼接，最多 12 张")
-                        }
-                        PhotosPicker(selection: $video, matching: .videos) {
-                            row("play.rectangle", "导入录屏", "选择 60 秒以内的竖屏视频")
-                        }
-                    }.buttonStyle(ActionStyle())
-                    if !recent.isEmpty {
-                        Text("最近截图").font(.headline).padding(.bottom, -8)
-                        LazyVStack(spacing: 10) {
-                            ForEach(recent) { item in
-                                RecentRow(item: item) { open(item) } delete: { deleting = item }
+                        CaptureCard(recording: recording)
+                            .onChange(of: recording) {
+                                if recording {
+                                    UIAccessibility.post(notification: .announcement,
+                                        argument: "录制已开始，请切换到要截图的 App，缓慢向上滑动。")
+                                }
                             }
+                        Text("从相册导入").font(.headline).padding(.bottom, -8)
+                        VStack(spacing: 10) {
+                            PhotosPicker(
+                                selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
+                                matching: .images
+                            ) {
+                                row("photo.stack", "拼接截图", "上下去重或左右拼接，最多 12 张")
+                            }
+                            PhotosPicker(selection: $video, matching: .videos) {
+                                row("play.rectangle", "导入录屏", "选择 60 秒以内的竖屏视频")
+                            }
+                        }.buttonStyle(HomePressStyle())
+                        if !recent.isEmpty {
+                            Text("最近截图").font(.headline)
                         }
                     }
-                    VStack(alignment: .leading, spacing: 15) {
-                        Text("从控制中心开始").font(.headline)
-                        step(1, "长按屏幕录制，选择 ScrollSee。")
-                        step(2, "开始直播，在目标页面缓慢向上滑动。")
-                        step(3, "点红色标记结束录屏，再点通知看长图。")
-                    }.padding(.vertical, 4)
-                    Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
-                        .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                }.padding(.horizontal, 20).padding(.vertical, 14)
+                    .buttonStyle(.borderless)
+                    .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: recent.isEmpty ? 0 : 12, trailing: 20))
+                    ForEach(recent) { item in
+                        RecentRow(item: item) { open(item) }
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button("删除") { deleting = item }.tint(.red)
+                            }
+                    }
+                    VStack(alignment: .leading, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 15) {
+                            Text("从控制中心开始").font(.headline)
+                            step(1, "长按屏幕录制，选择 ScrollSee。")
+                            step(2, "开始直播，在目标页面缓慢向上滑动。")
+                            step(3, "点红色标记结束录屏，再点通知看长图。")
+                        }.padding(.vertical, 4)
+                        Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
+                            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    }
+                    .listRowInsets(EdgeInsets(top: recent.isEmpty ? 20 : 10, leading: 20, bottom: 14, trailing: 20))
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .listRowSpacing(0)
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
             .disabled(loading)
@@ -280,23 +283,6 @@ struct Home: View {
         }
     }
 
-    private func testNotice() async {
-        guard !testingNotice else { return }
-        testingNotice = true
-        defer { testingNotice = false }
-        let content = UNMutableNotificationContent()
-        content.title = "ScrollSee 通知测试"
-        content.body = "这是一条测试通知，无需录屏。"
-        content.interruptionLevel = .active
-        let request = UNNotificationRequest(
-            identifier: "notice-test", content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false))
-        do {
-            try await UNUserNotificationCenter.current().add(request)
-            try? await Task.sleep(for: .seconds(5))
-        } catch { self.error = error.localizedDescription }
-    }
-
     private func checkNotifications(fromButton: Bool = false) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
@@ -314,7 +300,6 @@ struct Home: View {
             delivered=\(delivered.count), pending=\(pending.count)
             afterStop=\(delivered.contains { $0.request.identifier.hasSuffix(".finished") })
             duringCapture=\(delivered.contains { $0.request.identifier.hasSuffix(".pending") })
-            test=\(delivered.contains { $0.request.identifier == "notice-test" })
             """
             try? summary.write(to: root.appendingPathComponent("notice-status.txt"), atomically: true, encoding: .utf8)
         }
@@ -369,46 +354,63 @@ struct Home: View {
 private struct RecentRow: View {
     let item: Recent
     let open: () -> Void
-    let delete: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    Color.page.frame(width: 48, height: 60)
-                        .overlay {
-                            if let data = item.state.thumbnail, let image = UIImage(data: data) {
-                                Image(uiImage: image).resizable().scaledToFit()
-                            } else {
-                                Image(systemName: "photo.stack").foregroundStyle(Color.lagoon)
-                            }
+        Button(action: open) {
+            HStack(spacing: 12) {
+                Color.page.frame(width: 48, height: 60)
+                    .overlay {
+                        if let data = item.state.thumbnail, let image = UIImage(data: data) {
+                            Image(uiImage: image).resizable().scaledToFit()
+                        } else {
+                            Image(systemName: "photo.stack").foregroundStyle(Color.lagoon)
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(item.state.created.formatted(date: .numeric, time: .shortened))
-                            .font(.subheadline.weight(.semibold))
-                        Text(item.state.status).font(.footnote).foregroundStyle(Color.lagoon)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.actionInk)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.state.created.formatted(date: .numeric, time: .shortened))
+                        .font(.subheadline.weight(.semibold))
+                    Text(item.state.status).font(.footnote).foregroundStyle(Color.lagoon)
                 }
-                .multilineTextAlignment(.leading).contentShape(Rectangle())
-            }.buttonStyle(ActionStyle())
-            Button(role: .destructive, action: delete) {
-                Image(systemName: "trash").frame(width: 44, height: 44)
-                    .foregroundStyle(Color(uiColor: .systemRed))
-                    .background(Color.red.opacity(0.1), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.red.opacity(0.7)))
-            }.accessibilityLabel("删除截图")
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.actionInk)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(12).entrySurface().contentShape(Rectangle())
         }
-        .padding(12).entrySurface()
+        .buttonStyle(HomePressStyle())
+        .accessibilityIdentifier("recentCapture")
+    }
+}
+
+private extension Color {
+    static let actionInk = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.55, green: 1, blue: 0.89, alpha: 1)
+            : UIColor(red: 0, green: 0.32, blue: 0.29, alpha: 1)
+    })
+    static let onLagoon = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark ? .black : .white
+    })
+}
+
+private struct HomePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.brightness(configuration.isPressed ? -0.14 : 0)
     }
 }
 
 private extension View {
+    func actionSurface<S: InsettableShape>(_ shape: S) -> some View {
+        foregroundStyle(Color.actionInk)
+            .background(Color.lagoon.opacity(0.12), in: shape)
+            .overlay(shape.strokeBorder(Color.actionInk.opacity(0.28)))
+            .contentShape(shape)
+    }
+
     nonisolated func entrySurface() -> some View {
         let shape = RoundedRectangle(cornerRadius: 18)
         return background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
-            .overlay(shape.strokeBorder(Color.actionInk.opacity(0.58)))
+            .overlay(shape.strokeBorder(Color.actionInk.opacity(0.26)))
     }
 }

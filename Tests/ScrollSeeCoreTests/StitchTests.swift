@@ -192,7 +192,9 @@ func topCornersFollowLocalBackground(mask: Int) throws {
             frame.pixels[y * 240 + 239 - x] = 0x723509
         }
     }
-    let icons = [11 * 240 + 23, 11 * 240 + 221, 45 * 240]
+    // A transition can also leave a blue strip across the middle of the top edge.
+    for i in 0..<(2 * frame.width) { frame.pixels[i] = 0x550e04 }
+    let icons = [3 * 240 + 120, 11 * 240 + 23, 11 * 240 + 221, 45 * 240]
     for i in icons { frame.pixels[i] = 0xffffff }
     frame.fillStatusBarCorners()
     #expect(icons.allSatisfy { frame.pixels[$0] == 0xffffff })

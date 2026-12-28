@@ -134,7 +134,7 @@ struct Editor: View {
                                 Text(reviewRows.count > 1 ? "定位 \(reviewIndex + 1)/\(reviewRows.count)" : "定位")
                                     .bold()
                             }
-                            .font(.caption).padding(.horizontal, 10).frame(minHeight: 44).actionSurface(Capsule())
+                            .font(.caption).padding(.vertical, 8)
                         }
                     }
                     Divider()
@@ -288,7 +288,6 @@ struct Editor: View {
         VStack(spacing: 8) {
             if let tool {
                 options(for: tool)
-                    .buttonStyle(ActionStyle(pill: true))
                     .padding(.horizontal, 6)
                     .transition(.opacity)
             }
@@ -306,12 +305,15 @@ struct Editor: View {
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: item.symbol).font(.title3).frame(height: 22)
-                            Text(item.rawValue).font(.caption.weight(.semibold))
+                            Text(item.rawValue).font(.caption.weight(.medium))
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .actionSurface(RoundedRectangle(cornerRadius: 12), selected: tool == item)
+                        .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
+                        .background(
+                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14)
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(ActionStyle())
                     .accessibilityAddTraits(tool == item ? .isSelected : [])
                     .accessibilityHint(tool == item ? "收起选项，恢复滚动" : "展开选项")
                 }

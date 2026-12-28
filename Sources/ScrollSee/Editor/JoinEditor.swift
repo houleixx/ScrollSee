@@ -32,7 +32,7 @@ struct JoinEditor: View {
                     Text("接缝 \(index + 1) / \(cuts.count - 1)").monospacedDigit()
                     Spacer()
                     Button("下一处") { index += 1 }.disabled(index + 2 == cuts.count)
-                }.buttonStyle(ActionStyle(pill: true)).padding(.horizontal)
+                }.padding(.horizontal)
                 GeometryReader { proxy in
                     let vertical = strip.vertical
                     let layout =
@@ -54,7 +54,7 @@ struct JoinEditor: View {
                 Text(strip.vertical ? "分别上下拖动两张图，让内容在绿线处衔接" : "分别左右拖动两张图，让内容在绿线处衔接")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Button("重置全部接缝") { cuts = strip.automatic }
-                    .buttonStyle(ActionStyle(pill: true)).disabled(cuts == strip.automatic)
+                    .frame(minHeight: 44).disabled(cuts == strip.automatic)
             }
             .navigationTitle("调整拼接").navigationBarTitleDisplayMode(.inline)
             .toolbar {
