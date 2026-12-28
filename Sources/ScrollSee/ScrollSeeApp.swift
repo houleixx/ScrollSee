@@ -12,20 +12,27 @@ final class CaptureNotifications: NSObject, UIApplicationDelegate, UNUserNotific
         return true
     }
 
+    // UIKit may update the scene snapshot as soon as completion runs. Keep
+    // completion on the main queue even for test taps and dismissed alerts.
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completion: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
+        DispatchQueue.main.async { completion([.banner, .list]) }
     }
 
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completion: @escaping @Sendable () -> Void
+    ) {
         let request = response.notification.request
-        guard request.identifier != "notice-test" else { return }
+        let shouldOpen = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            && request.identifier != "notice-test"
         let id = request.content.userInfo["capture"] as? String ?? request.identifier
-        await MainActor.run { requestedCapture = id }
+        DispatchQueue.main.async {
+            if shouldOpen { self.requestedCapture = id }
+            completion()
+        }
     }
 }
 

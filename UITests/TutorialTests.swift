@@ -40,3 +40,33 @@ final class TutorialTests: XCTestCase {
         XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 4))
     }
 }
+
+#if targetEnvironment(simulator)
+extension TutorialTests {
+    @MainActor
+    func testNotificationTapReturnsToHome() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES"]
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let permission = springboard.alerts.firstMatch
+        if permission.waitForExistence(timeout: 4) {
+            let allow = permission.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
+            if allow.exists { allow.tap() }
+        }
+        let bell = app.buttons["通知"]
+        try XCTSkipUnless(bell.waitForExistence(timeout: 5), "Requires an idle home screen with banner permission")
+        bell.tap()
+        app.buttons["发送测试通知（5 秒后）"].tap()
+        XCUIDevice.shared.press(.home)
+        let title = springboard.staticTexts["ScrollSee 通知测试"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        XCTAssertTrue(bell.waitForExistence(timeout: 5))
+        app.buttons["使用教程"].tap()
+        XCTAssertTrue(app.buttons["跳过"].waitForExistence(timeout: 4))
+        app.buttons["跳过"].tap()
+    }
+}
+#endif
