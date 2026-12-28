@@ -2,7 +2,7 @@ name: Validate ScrollSee
 on:
   pull_request:
   push:
-    branches: [main, 'optimize/native-resolution-stitching']
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -27,3 +27,7 @@ jobs:
           fi
       - name: Build iOS app and broadcast extension
         run: xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Web capture and frame simulator smoke test
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for runtime in reversed(list(d)) for x in d[runtime] if x["isAvailable"] and x["name"].startswith("iPhone")))')
+          xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test

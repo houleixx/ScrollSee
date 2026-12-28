@@ -20,6 +20,8 @@ struct Home: View {
     @State private var notified = false
     @State private var recording = false
     @State private var tutorial = false
+    @State private var showWeb = false
+    @State private var webResult: Recent?
     @AppStorage("lastOpenedRecording") private var lastOpenedRecording = 0.0
 
     var body: some View {
@@ -68,6 +70,9 @@ struct Home: View {
                                         argument: "录制已开始，请切换到要截图的 App，缓慢向上滑动。")
                                 }
                             }
+                        Button { showWeb = true } label: {
+                            row("globe", "网页截图", "输入网址，自动截取整页")
+                        }.buttonStyle(HomePressStyle()).accessibilityIdentifier("webCapture")
                         Text("从相册导入").font(.headline).padding(.bottom, -8)
                         VStack(spacing: 10) {
                             PhotosPicker(
@@ -146,7 +151,7 @@ struct Home: View {
             // A notification tap may reach the delegate just after activation.
             try? await Task.sleep(for: .milliseconds(250))
             while !Task.isCancelled {
-                if current == nil && !loading && !tutorial && !chooseDirection {
+                if current == nil && !loading && !tutorial && !showWeb && !chooseDirection {
                     refresh()
                 }
                 // The extension can finish after Home becomes active, even without notification permission.
@@ -158,6 +163,17 @@ struct Home: View {
         }
         .fullScreenCover(isPresented: $tutorial, onDismiss: refresh) {
             Tutorial { tutorial = false }
+        }
+        .fullScreenCover(isPresented: $showWeb, onDismiss: {
+            if let item = webResult {
+                webResult = nil
+                open(item)
+            } else { refresh() }
+        }) {
+            WebCapture { item in
+                webResult = item
+                showWeb = false
+            }
         }
         .onChange(of: selection) {
             if !selection.isEmpty { importPhotos() }
@@ -324,7 +340,7 @@ struct Home: View {
             folders = urls
             recent = urls.compactMap { try? Recent.read($0) }.sorted { $0.state.created > $1.state.created }
         }
-        guard !tutorial, !loading, !chooseDirection, deleting == nil else { return }
+        guard !tutorial, !showWeb, !loading, !chooseDirection, deleting == nil else { return }
         if let id = notifications.requestedCapture {
             let requested = recent.first { $0.id.deletingPathExtension().lastPathComponent + ".pending" == id }
             if let current {

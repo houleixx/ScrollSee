@@ -6,6 +6,7 @@ enum Source: Sendable {
     case photos([Data], direction: JoinDirection = .vertical)
     case recording(URL)
     case movie(URL)
+    case webPage(Data)
 
 
     @concurrent func render(_ options: Cleanup) async throws -> (CGImage, Int) {
@@ -67,6 +68,15 @@ enum Source: Sendable {
             return try prepare(image)
         }
         switch self {
+        case .webPage(let data):
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let w = info[kCGImagePropertyPixelWidth] as? Int,
+                  let h = info[kCGImagePropertyPixelHeight] as? Int,
+                  w > 0, h > 0, w <= 16000, h <= 16000, w <= 14_000_000 / h,
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            else { throw StitchError.unreadable }
+            return (image, 0, [])
         case .photos(let data, let direction):
             let strip = try PhotoStrip(data, direction: direction, cleanup: options)
             return (try strip.image(), strip.unmatched, [])

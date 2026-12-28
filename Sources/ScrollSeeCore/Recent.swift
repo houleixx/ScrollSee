@@ -11,6 +11,7 @@ struct Edits: Codable, Equatable, Sendable {
     var top = 0.0
     var bottom = 0.0
     var marks = [Mark]()
+    var decoration: FrameDecoration?
 }
 
 struct Recent: Identifiable, Sendable {
@@ -18,6 +19,7 @@ struct Recent: Identifiable, Sendable {
         case recording
         case photos(Int, JoinDirection)
         case movie(String)
+        case webPage
     }
 
     struct State: Codable, Sendable {
@@ -88,6 +90,9 @@ struct Recent: Identifiable, Sendable {
                 for (index, data) in images.enumerated() {
                     try data.write(to: folder.appendingPathComponent("image-\(index)"))
                 }
+            case .webPage(let data):
+                kind = .webPage
+                try data.write(to: folder.appendingPathComponent("web-page.png"))
             case .movie(let url):
                 let name = "video." + url.pathExtension
                 try fm.copyItem(at: url, to: folder.appendingPathComponent(name))
@@ -107,6 +112,7 @@ struct Recent: Identifiable, Sendable {
     @concurrent func restore() async throws -> Source {
         switch state.kind {
         case .recording: return .recording(id)
+        case .webPage: return .webPage(try Data(contentsOf: id.appendingPathComponent("web-page.png"), options: .mappedIfSafe))
         case .movie(let name): return .movie(id.appendingPathComponent(name))
         case .photos(let count, let direction):
             let images = try (0..<count).map {

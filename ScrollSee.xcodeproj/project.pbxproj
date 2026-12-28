@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E4A1E899381A4C71BB970001 /* FrameDecoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A1E899381A4C71BB970002 /* FrameDecoration.swift */; };
+		D4A1E899381A4C71BB970001 /* WebTileComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A1E899381A4C71BB970002 /* WebTileComposer.swift */; };
+		C4A1E899381A4C71BB970001 /* WebCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A1E899381A4C71BB970002 /* WebCapture.swift */; };
 		0699EAD5AE99BCB6DC2E47FC /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD28BD2B8C0D82BFDB00082 /* Brand.swift */; };
 		202F3E0AC57461B467D041A9 /* CaptureCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459315E3D57F374AB85FAD71 /* CaptureCard.swift */; };
 		215B9DD4F0FFD91CCF93630A /* PhotoStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9857BDA0597BC6C44F9C158A /* PhotoStrip.swift */; };
@@ -66,6 +69,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E4A1E899381A4C71BB970002 /* FrameDecoration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameDecoration.swift; sourceTree = "<group>"; };
+		D4A1E899381A4C71BB970002 /* WebTileComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebTileComposer.swift; sourceTree = "<group>"; };
+		C4A1E899381A4C71BB970002 /* WebCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebCapture.swift; sourceTree = "<group>"; };
 		2D3891B00E3DAA031AEF872D /* CapturePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePicker.swift; sourceTree = "<group>"; };
 		353ECA7FE1A16DCB250E1917 /* Broadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Broadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		408AA7258C9E198FBE9D1060 /* Stitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stitcher.swift; sourceTree = "<group>"; };
@@ -117,6 +123,7 @@
 				459315E3D57F374AB85FAD71 /* CaptureCard.swift */,
 				2D3891B00E3DAA031AEF872D /* CapturePicker.swift */,
 				8B152AA88FA2A2C2B1E54AC5 /* Home.swift */,
+				C4A1E899381A4C71BB970002 /* WebCapture.swift */,
 				4687613A3AE67C1CD5D1AFC7 /* JoinPicker.swift */,
 				C146F8F673A074015694BA5C /* Movie.swift */,
 				FED0EA25381423E19CB67E18 /* Tutorial.swift */,
@@ -150,6 +157,8 @@
 				DB3656CC7E36CE87F3F62E35 /* Frame.swift */,
 				9857BDA0597BC6C44F9C158A /* PhotoStrip.swift */,
 				C562E219AD7ED43FAFBB673C /* Recent.swift */,
+				E4A1E899381A4C71BB970002 /* FrameDecoration.swift */,
+				D4A1E899381A4C71BB970002 /* WebTileComposer.swift */,
 				E2A0B887B3B52623F7D48741 /* Source.swift */,
 				408AA7258C9E198FBE9D1060 /* Stitcher.swift */,
 			);
@@ -330,6 +339,7 @@
 				4C94D65A95FF99973304799D /* Editor.swift in Sources */,
 				9655E95D78961AB58B7121ED /* Frame.swift in Sources */,
 				F028983ADE8FD7E919D98BD5 /* Home.swift in Sources */,
+				C4A1E899381A4C71BB970001 /* WebCapture.swift in Sources */,
 				348EBB9E7350B96FB616DF81 /* Inbox.swift in Sources */,
 				75623D0C08B14CB61789D87F /* JoinEditor.swift in Sources */,
 				9492D86AE4CB64C56174C36E /* JoinPicker.swift in Sources */,
@@ -338,6 +348,8 @@
 				797F3AC71921B0AF511BFFA4 /* ScrollSeeApp.swift in Sources */,
 				A45014B2D754410EAAE12F2A /* ShareSheet.swift in Sources */,
 				A3B43573C98FEF30765B3891 /* Recent.swift in Sources */,
+				E4A1E899381A4C71BB970001 /* FrameDecoration.swift in Sources */,
+				D4A1E899381A4C71BB970001 /* WebTileComposer.swift in Sources */,
 				4EFD38D57A50D577AF749215 /* Source.swift in Sources */,
 				412517961EDE66BF986CEAA8 /* Stitcher.swift in Sources */,
 				F314339646A1DF2C6196D24F /* Tutorial.swift in Sources */,

@@ -8,6 +8,7 @@ private enum Tool: String, CaseIterable {
     case crop = "裁剪"
     case hide = "遮挡"
     case outline = "标注"
+    case frame = "边框"
 
     var symbol: String {
         switch self {
@@ -16,6 +17,7 @@ private enum Tool: String, CaseIterable {
         case .crop: "scissors"
         case .hide: "rectangle.fill"
         case .outline: "pencil.tip"
+        case .frame: "iphone"
         }
     }
 }
@@ -40,6 +42,8 @@ struct Editor: View {
     @State private var top = 0.0
     @State private var bottom = 0.0
     @State private var marks = [Mark]()
+    @State private var decoration: FrameDecoration?
+    @State private var decoratedPreview: UIImage?
     @State private var redo = [Mark]()
     @State private var draft: CGRect?
     @State private var share: URL?
@@ -57,11 +61,23 @@ struct Editor: View {
         _top = State(initialValue: edits.top)
         _bottom = State(initialValue: edits.bottom)
         _marks = State(initialValue: edits.marks)
+        _decoration = State(initialValue: edits.decoration)
         _redo = State(initialValue: item.state.redo)
     }
 
     private var edits: Edits {
-        Edits(cleanup: cleanup, cuts: manualCuts, top: top, bottom: bottom, marks: marks)
+        Edits(cleanup: cleanup, cuts: manualCuts, top: top, bottom: bottom, marks: marks, decoration: decoration)
+    }
+
+    private struct PreviewKey: Equatable {
+        let image: UIImage?
+        let edits: Edits
+    }
+
+    private var showingDecoration: Bool { decoration != nil && (tool == nil || tool == .frame) }
+    private var isWebPage: Bool {
+        if case .webPage = item.state.kind { return true }
+        return false
     }
 
     @discardableResult private func persist() -> Bool {
@@ -101,7 +117,13 @@ struct Editor: View {
                     }
                 } else if let result {
                     ScrollViewReader { reader in
-                        preview(result)
+                        Group {
+                            if showingDecoration, let decoratedPreview {
+                                framePreview(decoratedPreview)
+                            } else {
+                                preview(result)
+                            }
+                        }
                             .clipped()
                             .overlay { Rectangle().strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                             .overlay {
@@ -123,7 +145,7 @@ struct Editor: View {
                         if strip != nil, skipped > 0, manualCuts == nil {
                             Text("有 \(skipped) 处未识别重叠，可点「接缝」手动调整。")
                                 .font(.caption).foregroundStyle(.secondary)
-                        } else if !reviewRows.isEmpty, tool == nil || tool == .clean {
+                        } else if !showingDecoration, !reviewRows.isEmpty, tool == nil || tool == .clean {
                             Button {
                                 let row = reviewRows[reviewIndex]
                                 withAnimation(reduceMotion ? nil : .easeInOut) {
@@ -167,6 +189,11 @@ struct Editor: View {
         }
         .tint(.lagoon)
         .task(id: cleanup) { await render() }
+        .task(id: PreviewKey(image: result, edits: edits)) {
+            decoratedPreview = if let result, decoration != nil {
+                export(result, preview: true)
+            } else { nil }
+        }
         .interactiveDismissDisabled()
         .onChange(of: phase) {
             if phase == .background { persist() }
@@ -292,6 +319,21 @@ struct Editor: View {
         }.background(Color(uiColor: .secondarySystemBackground))
     }
 
+    private func framePreview(_ image: UIImage) -> some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width * max(1, zoom * pinch)
+            ScrollView([.horizontal, .vertical]) {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                    .frame(width: width)
+                    .frame(minHeight: proxy.size.height, alignment: .top)
+            }
+            .squarePreviewEdges()
+            .simultaneousGesture(
+                MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
+                    .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
+        }.background(Color(uiColor: .secondarySystemBackground))
+    }
+
     private func controls(_ image: UIImage) -> some View {
         VStack(spacing: 8) {
             if let tool {
@@ -300,7 +342,11 @@ struct Editor: View {
                     .transition(.opacity)
             }
             HStack(spacing: 4) {
-                ForEach(Tool.allCases.filter { $0 != .join || (strip?.images.count ?? 0) > 1 }, id: \.self) { item in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                ForEach(Tool.allCases.filter {
+                    ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
+                }, id: \.self) { item in
                     Button {
                         if item == .join {
                             joining = true
@@ -309,13 +355,14 @@ struct Editor: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                             draft = nil
                             tool = tool == item ? nil : item
+                            if item == .frame { zoom = 1 }
                         }
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: item.symbol).font(.title3).frame(height: 22)
                             Text(item.rawValue).font(.caption.weight(.medium))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(width: 47, height: 48)
                         .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
                         .background(
                             Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14)
@@ -324,6 +371,9 @@ struct Editor: View {
                     }
                     .accessibilityAddTraits(tool == item ? .isSelected : [])
                     .accessibilityHint(tool == item ? "收起选项，恢复滚动" : "展开选项")
+                    .accessibilityIdentifier(item == .frame ? "frameTool" : item.rawValue)
+                }
+                    }
                 }
                 Button {
                     Task { await save(image) }
@@ -365,6 +415,8 @@ struct Editor: View {
                     bottom = 0
                 }.font(.subheadline).frame(minHeight: 44)
             }
+        case .frame:
+            frameOptions
         case .hide, .outline:
             HStack {
                 Text("拖动框选，再点「\(tool.rawValue)」恢复滚动").font(.caption)
@@ -373,6 +425,62 @@ struct Editor: View {
                 Button("重做") { if let m = redo.popLast() { marks.append(m) } }.disabled(redo.isEmpty)
             }.frame(minHeight: 44)
         }
+    }
+
+    private var frameOptions: some View {
+        VStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    frameOption(nil)
+                    ForEach(FrameDecoration.Style.allCases, id: \.self) { style in frameOption(style) }
+                }.padding(.vertical, 4)
+            }
+            if decoration != nil {
+                Picker("边框宽度", selection: Binding(
+                    get: { decoration?.thickness ?? .regular },
+                    set: { decoration?.thickness = $0 }
+                )) {
+                    ForEach(FrameDecoration.Thickness.allCases, id: \.self) { size in
+                        Text(size.title).tag(size)
+                    }
+                }.pickerStyle(.segmented)
+            }
+        }
+    }
+
+    private func frameOption(_ style: FrameDecoration.Style?) -> some View {
+        let selected = decoration?.style == style
+        return Button {
+            if let style {
+                decoration = FrameDecoration(style: style, thickness: decoration?.thickness ?? .regular)
+            } else {
+                decoration = nil
+            }
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(style.map { Color(cgColor: $0.color) } ?? Color.secondary.opacity(0.12))
+                        .frame(width: 44, height: 44)
+                    if let style, style.isPhone {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color.black).frame(width: 25, height: 37)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.white).frame(width: 21, height: 31)
+                    } else if style != nil {
+                        Rectangle().fill(.white).frame(width: 25, height: 30)
+                    } else {
+                        Image(systemName: "xmark").foregroundStyle(.secondary)
+                    }
+                }
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lagoon : .secondary.opacity(0.45),
+                                                                         lineWidth: selected ? 2 : 1))
+                Text(style?.title ?? "无").font(.caption).fixedSize()
+            }.foregroundStyle(selected ? Color.lagoon : .primary)
+                .frame(minWidth: 48)
+        }.buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("frame-\(style?.rawValue ?? "none")")
     }
 
     private func cleanupSwitch(_ title: String, _ value: Binding<Bool>) -> some View {
@@ -421,22 +529,28 @@ struct Editor: View {
         working = false
     }
 
-    private func export(_ image: UIImage, thumbnail: Bool = false) -> UIImage {
-        // Most captures have no edits: avoid allocating and drawing another
-        // full-size long bitmap before lossless export.
-        if !thumbnail, top == 0, bottom == 0, marks.isEmpty { return image }
+    private func export(_ image: UIImage, thumbnail: Bool = false, preview: Bool = false) -> UIImage {
+        if !thumbnail, !preview, top == 0, bottom == 0, marks.isEmpty, decoration == nil { return image }
         let w = image.size.width
         let h = image.size.height
+        let cropTop = floor(h * top)
+        let visibleHeight = max(1, floor(h * (1 - top - bottom)))
+        let contentSize = CGSize(width: w, height: visibleHeight)
+        let layout = decoration?.layout(for: contentSize)
+        let canvas = layout?.size ?? contentSize
+        let content = layout?.content ?? CGRect(origin: .zero, size: contentSize)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        format.opaque = true
-        let visibleHeight = max(1, floor(h * (1 - top - bottom)))
-        let scale = thumbnail ? min(1, 120 / w) : 1
-        let size = CGSize(width: w * scale, height: thumbnail ? min(150, visibleHeight * scale) : visibleHeight)
+        format.opaque = decoration?.style.isPhone != true
+        let scale: CGFloat = thumbnail ? min(1, 120 / canvas.width, 150 / canvas.height)
+            : preview ? min(1, 840 / canvas.width, 8000 / canvas.height) : 1
+        let size = CGSize(width: max(1, ceil(canvas.width * scale)), height: max(1, ceil(canvas.height * scale)))
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             let ctx = renderer.cgContext
             ctx.scaleBy(x: scale, y: scale)
-            ctx.translateBy(x: 0, y: -floor(h * top))
+            if let decoration, let layout { decoration.draw(in: ctx, layout: layout) }
+            ctx.clip(to: content)
+            ctx.translateBy(x: content.minX, y: content.minY - cropTop)
             image.draw(at: .zero)
             for mark in marks {
                 let rect = mark.rect.applying(.init(scaleX: w, y: h))
