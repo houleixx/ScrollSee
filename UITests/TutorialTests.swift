@@ -64,3 +64,47 @@ extension TutorialTests {
     }
 }
 #endif
+
+#if targetEnvironment(simulator)
+extension TutorialTests {
+    @MainActor
+    func testWebCaptureAndFrames() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-webCaptureFixture"]
+        app.launch()
+        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if permission.waitForExistence(timeout: 3) {
+            let allow = permission.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
+            if allow.exists { allow.tap() }
+        }
+        let entry = app.buttons["webCapture"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        if !entry.isHittable { app.swipeUp() }
+        entry.tap()
+        let capture = app.buttons["截取整页"]
+        XCTAssertTrue(capture.waitForExistence(timeout: 8))
+        XCTAssertTrue(NSPredicate(format: "enabled == true").evaluate(with: capture)
+            || XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: capture)], timeout: 15) == .completed)
+        capture.tap()
+        XCTAssertTrue(app.navigationBars["长图预览"].waitForExistence(timeout: 45),
+                      "网页截图未进入预览：\(app.debugDescription)")
+        let frames = app.buttons["frameTool"]
+        XCTAssertTrue(frames.waitForExistence(timeout: 10))
+        frames.tap()
+        let mint = app.buttons["frame-mint"]
+        XCTAssertTrue(mint.waitForExistence(timeout: 5))
+        mint.tap()
+        let phone = app.buttons["frame-graphitePhone"]
+        if !phone.isHittable { mint.swipeLeft() }
+        XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        phone.tap()
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "WebCapturePhoneFrame"
+        image.lifetime = .keepAlways
+        add(image)
+        app.buttons["关闭"].tap()
+        XCTAssertTrue(app.buttons["recentCapture"].firstMatch.waitForExistence(timeout: 8))
+    }
+}
+#endif

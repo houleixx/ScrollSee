@@ -1,8 +1,9 @@
 name: Validate ScrollSee
 on:
   pull_request:
+  workflow_dispatch:
   push:
-    branches: [main, 'optimize/native-resolution-stitching']
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -25,5 +26,34 @@ jobs:
           else
             swift test
           fi
-      - name: Build iOS app and broadcast extension
-        run: xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Build iOS app and both extensions
+        run: xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/scrollsee-validation CODE_SIGNING_ALLOWED=NO build
+      - name: Verify embedded browser share extension
+        run: |
+          python3 - <<'PY'
+          import pathlib, plistlib
+          app = pathlib.Path('/tmp/scrollsee-validation/Build/Products/Debug-iphonesimulator/ScrollSee.app')
+          share = app / 'PlugIns/Share.appex'
+          with (share / 'Info.plist').open('rb') as f:
+              info = plistlib.load(f)
+          with (app / 'Info.plist').open('rb') as f:
+              main = plistlib.load(f)
+          extension = info['NSExtension']
+          assert extension['NSExtensionPointIdentifier'] == 'com.apple.share-services'
+          assert extension['NSExtensionPrincipalClass'].endswith('.ShareViewController')
+          assert extension['NSExtensionAttributes']['NSExtensionActivationRule']['NSExtensionActivationSupportsWebURLWithMaxCount'] == 1
+          assert info['SharedGroup'] == main['SharedGroup']
+          assert (share / info['CFBundleExecutable']).is_file()
+          PY
+      - name: Web capture and frame simulator smoke test
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for runtime in reversed(list(d)) for x in d[runtime] if x["isAvailable"] and x["name"].startswith("iPhone")))')
+          xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+      - name: Upload simulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrollsee-ui-test-result
+          path: ${{ runner.temp }}/scrollsee-ui.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
