@@ -352,21 +352,28 @@ struct Editor: View {
                     .padding(.horizontal, 6)
                     .transition(.opacity)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 14) {
                 ViewThatFits(in: .horizontal) {
-                    toolRow
-                    ScrollView(.horizontal, showsIndicators: false) { toolRow }
+                    toolRow(availableTools, minWidth: 44)
+                    toolRow(availableTools, minWidth: 36)
+                    VStack(spacing: 2) {
+                        let split = (availableTools.count + 1) / 2
+                        toolRow(Array(availableTools.prefix(split)), minWidth: 44)
+                        toolRow(Array(availableTools.dropFirst(split)), minWidth: 44)
+                    }
                 }
+                .frame(maxWidth: .infinity)
                 Button {
                     Task { await save(image) }
                 } label: {
                     toolLabel("保存", symbol: "square.and.arrow.down")
-                        .frame(minWidth: 54)
+                        .frame(width: 54)
                         .foregroundStyle(.white)
                         .background(Color(red: 0, green: 0.45, blue: 0.41),
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier("saveTool")
                 .disabled(saving)
             }
             .buttonStyle(.plain)
@@ -374,11 +381,15 @@ struct Editor: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
     }
 
-    private var toolRow: some View {
-        HStack(spacing: 2) {
-            ForEach(Tool.allCases.filter {
-                ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
-            }, id: \.self) { item in
+    private var availableTools: [Tool] {
+        Tool.allCases.filter {
+            ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
+        }
+    }
+
+    private func toolRow(_ items: [Tool], minWidth: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            ForEach(items, id: \.self) { item in
                 let selected = tool == item
                 Button {
                     if item == .join {
@@ -391,7 +402,7 @@ struct Editor: View {
                         if item == .frame || item == .watermark { zoom = 1 }
                     }
                 } label: {
-                    toolLabel(item.rawValue, symbol: item.symbol)
+                    toolLabel(item.rawValue, symbol: item.symbol, minWidth: minWidth)
                         .foregroundStyle(selected ? Color.lagoon : Color.primary.opacity(0.76))
                         .background {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -406,7 +417,7 @@ struct Editor: View {
         }
     }
 
-    private func toolLabel(_ title: String, symbol: String) -> some View {
+    private func toolLabel(_ title: String, symbol: String, minWidth: CGFloat = 44) -> some View {
         VStack(spacing: 4) {
             Image(systemName: symbol)
                 .resizable().scaledToFit()
@@ -415,7 +426,7 @@ struct Editor: View {
             Text(title).font(.caption.weight(.medium)).fixedSize()
         }
         .padding(.vertical, 6)
-        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 54)
+        .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 54)
         .contentShape(Rectangle())
     }
 

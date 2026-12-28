@@ -106,8 +106,15 @@ extension TutorialTests {
         XCTAssertTrue(island.waitForExistence(timeout: 5))
         island.tap()
         let watermark = app.buttons["watermarkTool"]
-        if !watermark.isHittable { frames.swipeLeft() }
         XCTAssertTrue(watermark.waitForExistence(timeout: 5))
+        let save = app.buttons["saveTool"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        for tool in [app.buttons["裁剪"], app.buttons["遮挡"], app.buttons["标注"], frames, watermark] {
+            XCTAssertTrue(tool.isHittable, "工具栏按钮应无需横向滚动即可点击")
+        }
+        XCTAssertTrue(save.isHittable)
+        XCTAssertGreaterThanOrEqual(save.frame.minX - watermark.frame.maxX, 8,
+                                     "水印与保存按钮需要保留独立间距")
         watermark.tap()
         let toggle = app.switches["watermarkEnabled"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)

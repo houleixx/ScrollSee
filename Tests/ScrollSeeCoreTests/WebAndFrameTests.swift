@@ -99,3 +99,23 @@ func watermarkStaysInsideLongImage(position: Watermark.Position) throws {
     let old = try PropertyListEncoder().encode(Edits())
     #expect(try PropertyListDecoder().decode(Edits.self, from: old).watermark == nil)
 }
+
+@Test(arguments: [FrameDecoration.Screen.notch, .island])
+func phoneHeaderIncludesSeparateStatusBar(screen: FrameDecoration.Screen) throws {
+    let decoration = FrameDecoration(style: .graphitePhone, screen: screen)
+    for original in [CGSize(width: 1170, height: 6000), CGSize(width: 1170, height: 220)] {
+        let layout = decoration.layout(for: original)
+        let phone = try #require(decoration.phoneHeader(for: layout))
+        #expect(layout.header.contains(phone.cutout))
+        #expect(layout.header.contains(phone.time))
+        #expect(layout.header.contains(phone.indicators))
+        #expect(phone.time.maxX < phone.cutout.minX)
+        #expect(phone.cutout.maxX < phone.indicators.minX)
+        #expect(layout.content.size == original)
+        if screen == .notch {
+            #expect(phone.cutout.minY == layout.header.minY)
+        } else {
+            #expect(phone.cutout.minY > layout.header.minY)
+        }
+    }
+}
