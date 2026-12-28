@@ -25,3 +25,4 @@ Config/Local*.xcconfig
 *.xcresult/
 Config/Local*.entitlements
 /Deliverables/
+/Design/Deliverables/

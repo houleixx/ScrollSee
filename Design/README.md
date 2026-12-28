@@ -31,7 +31,7 @@ node Scripts/render-design.cjs
 node Scripts/package-design.cjs
 ```
 
-Deliverables 目录包含独立 HTML、40 页 PDF、浅深两套 1170 × 2532 PNG。PDF 第 3、4 页的流程节点可跳转到对应浅色画板。页脚可返回索引。导出目录不纳入版本控制。
+`Design/Deliverables/` 目录包含独立 HTML、40 页 PDF、浅深两套 1170 × 2532 PNG。PDF 第 3、4 页的流程节点可跳转到对应浅色画板。页脚可返回索引。导出目录不纳入版本控制。
 
 ## 开发版模拟器截图与原始流程
 

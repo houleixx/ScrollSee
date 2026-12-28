@@ -19,6 +19,6 @@
 | Tests/ScrollSeeCoreTests | Swift Testing 单元测试和合成录屏测试 |
 | Config | Info.plist 和签名权限 |
 | Docs | 产品、技术和测试文档 |
-| Design | 交互流程、设计稿和界面截图 |
+| Design | 设计源文件、图标、模拟器截图及本地导出稿（`Design/Deliverables/`） |
 
 工程结构由 [project.yml](project.yml) 管理。修改目录后运行 `xcodegen generate`，同时提交配置和生成的 Xcode 工程。核心测试可在根目录执行 `swift test`。

@@ -1,7 +1,7 @@
 // Run from the repository root. See Design/README.md for prerequisites.
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url')
 const {chromium}=require('playwright-core')
-const out='Deliverables', dir='Design/Prototype'
+const out='Design/Deliverables', dir='Design/Prototype'
 const read=file=>fs.readFileSync(file,'utf8')
 const url=pathToFileURL(path.resolve('Design/index.html')).href
 const ensure=folder=>fs.mkdirSync(folder,{recursive:true})
