@@ -1,6 +1,6 @@
 import CoreImage
 import ReplayKit
-import OSLog
+import os
 import UniformTypeIdentifiers
 import UserNotifications
 
@@ -10,6 +10,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var last = -Double.infinity
     private var count = 0
     private let deadline = CaptureDeadline()
+    private var noticeID: String?
+    private var completedFolder: URL?
+    private var registration = OSAllocatedUnfairLock(initialState: false)
     private var motion = CaptureMotion()
     private let gray = CGColorSpaceCreateDeviceGray()
 
@@ -33,6 +36,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func start() {
         deadline.cancel()
         count = 0
+        completedFolder = nil
+        noticeID = nil
         last = -.infinity
         motion = CaptureMotion()
         guard let root = Inbox.root else { return fail("请检查 ScrollSee 的 App Group 配置") }
@@ -44,6 +49,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
             values.isExcludedFromBackup = true
             try folder.setResourceValues(values)
             directory = folder
+            noticeID = folder.lastPathComponent
+            report("started")
         } catch { fail(error.localizedDescription) }
     }
 
@@ -73,13 +80,41 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 to: url, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:])
             count += 1
             if motion.shouldRestartDeadline {
+                // Give iOS the deadline while frames are still arriving. Each new
+                // scroll replaces the previous request using the same identifier.
+                notify(after: CaptureMotion.idleSeconds + 0.2)
                 deadline.restart { [weak self] in self?.complete(automatic: true) }
             }
         } catch { fail(error.localizedDescription) }
     }
 
     override func broadcastFinished() {
-        deadline.queue.sync { complete(automatic: false) }
+        deadline.queue.sync {
+            if let folder = completedFolder {
+                // Screen sharing can end long after capture finished. Only remind
+                // for an unopened session, replacing any previous notification.
+                guard FileManager.default.fileExists(atPath: folder.path),
+                    !Inbox.wasOpened(folder) else { return }
+                report("retry after broadcast")
+                notify(after: 1, finished: true)
+                completedFolder = nil
+            } else {
+                complete(automatic: false)
+            }
+        }
+    }
+
+    private func checkDelivery() {
+        #if DEBUG
+        guard let noticeID else { return }
+        let queue = deadline.queue
+        queue.asyncAfter(deadline: .now() + 1) {
+            UNUserNotificationCenter.current().getDeliveredNotifications { notices in
+                let found = notices.contains { $0.request.identifier == noticeID }
+                queue.async { SampleHandler.logEvent(found ? "in notification center" : "not in notification center") }
+            }
+        }
+        #endif
     }
 
     private func complete(automatic: Bool) {
@@ -91,26 +126,77 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
         do {
-            try FileManager.default.moveItem(
-                at: directory, to: directory.deletingPathExtension().appendingPathExtension("ready"))
-            let message = UNMutableNotificationContent()
-            message.title = automatic ? "已停止采集" : "滚动截图已采集"
-            message.body = automatic ? "轻点查看长图。系统录屏仍在运行，请点红色标记结束。" : "轻点以拼接和编辑长图"
-            UNUserNotificationCenter.current().add(
-                UNNotificationRequest(
-                    identifier: directory.lastPathComponent,
-                    content: message, trigger: nil)
-            ) { error in
-                if let error {
-                    Logger().error("Capture notification failed: \((error as NSError).code)")
-                } else {
-                    Logger().debug("Capture notification submitted")
-                }
+            let ready = directory.deletingPathExtension().appendingPathExtension("ready")
+            try FileManager.default.moveItem(at: directory, to: ready)
+            report(automatic ? "completed automatically" : "completed manually")
+            if automatic {
+                completedFolder = ready
+                if !registration.withLock({ $0 }) { notify(after: nil) }
+                checkDelivery()
+            } else {
+                notify(after: 1, finished: true)
             }
         } catch { fail(error.localizedDescription) }
     }
 
+    private func notify(after delay: TimeInterval?, finished: Bool = false) {
+        guard let noticeID else { return }
+        let message = UNMutableNotificationContent()
+        message.title = "滚动截图已采集"
+        message.interruptionLevel = .active
+        message.body = finished
+            ? "轻点以拼接和编辑长图" : "轻点查看长图。如仍在录屏，请点红色标记结束。"
+        let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
+        let request = UNNotificationRequest(identifier: noticeID, content: message, trigger: trigger)
+        // Completion may run on another queue or after the next request.
+        // Associate acceptance with this request only.
+        let accepted = OSAllocatedUnfairLock(initialState: false)
+        registration = accepted
+        let queue = deadline.queue
+        // ReplayKit can terminate the extension as soon as broadcastFinished
+        // returns. Wait only for registration, never for notification delivery.
+        let receipt = finished ? DispatchSemaphore(value: 0) : nil
+        UNUserNotificationCenter.current().add(request) { error in
+            defer { receipt?.signal() }
+            if let error {
+                let code = (error as NSError).code
+                Logger().error("Capture notification failed: \(code)")
+                if !finished { queue.async { SampleHandler.logEvent("notification error \(code)") } }
+            } else {
+                accepted.withLock { $0 = true }
+                if !finished {
+                    queue.async { SampleHandler.logEvent(delay == nil ? "immediate accepted" : "timer accepted") }
+                }
+            }
+        }
+        if let receipt {
+            if receipt.wait(timeout: .now() + 0.6) == .timedOut {
+                report("post-broadcast registration timed out")
+            } else {
+                report(accepted.withLock { $0 } ? "post-broadcast accepted" : "post-broadcast failed")
+            }
+        }
+    }
+
+    private func report(_ event: String) {
+        Self.logEvent("\(event), frames=\(count), scroll=\(motion.confirmed)")
+    }
+
+    // A bounded, local diagnostic for the last run. No frames, paths or app names.
+    private static func logEvent(_ event: String) {
+        #if DEBUG
+        guard let root = Inbox.root else { return }
+        let url = root.appendingPathComponent("capture-status.txt")
+        let previous = event.hasPrefix("started") ? "" : (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let line = event + "\n"
+        try? (String(previous.suffix(900)) + line).write(to: url, atomically: true, encoding: .utf8)
+        #endif
+    }
+
     private func fail(_ reason: String) {
+        if directory != nil, let noticeID {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [noticeID])
+        }
         deadline.cancel()
         if let directory { try? FileManager.default.removeItem(at: directory) }
         directory = nil

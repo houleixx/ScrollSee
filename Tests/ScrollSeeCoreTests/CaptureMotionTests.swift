@@ -69,7 +69,7 @@ import Testing
     }
     for (i, offset) in [0, 3, 1, 2, 4, 6, 8, 10].enumerated() {
         _ = motion.shouldWrite(page(offset), at: Double(i) / 5)
-        #expect(motion.shouldRestartDeadline == (offset >= 8))
+        #expect(motion.shouldRestartDeadline == (offset >= 6))
     }
     _ = motion.shouldWrite([UInt8](repeating: 255, count: 48 * 192), at: 2)
     #expect(motion.sceneChanged)

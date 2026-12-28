@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 
-enum JoinDirection: Sendable {
+enum JoinDirection: Codable, Sendable {
     case vertical, horizontal
 }
 

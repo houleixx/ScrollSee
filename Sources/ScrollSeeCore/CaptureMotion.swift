@@ -9,6 +9,9 @@ struct CaptureMotion {
     private(set) var paused = false
     private(set) var scrolled = false
     private var displacement = 0
+    private var run = 0
+    private var lastShift = 0
+    static let idleSeconds: TimeInterval = 2
     private(set) var sceneChanged = false
     private(set) var confirmed = false
     var shouldRestartDeadline: Bool { confirmed && scrolled }
@@ -23,10 +26,15 @@ struct CaptureMotion {
                 displacement += shift
                 // A few rows of movement are common while dismissing the system picker.
                 // Accumulate slow swipes, without counting a bounce in the opposite direction.
-                if abs(displacement) >= Self.height / 24 { confirmed = true }
+                run = lastShift * shift > 0 ? run + 1 : 1
+                lastShift = shift
+                if abs(displacement) >= Self.height / 24 || (run >= 3 && abs(displacement) >= 5) {
+                    confirmed = true
+                }
             } else if !reference.isEmpty && (seconds < lastMovement || sceneReplaced(sample)) {
                 sceneChanged = true
                 displacement = 0
+                run = 0
                 // A fast flick or a large refresh can look like a new scene.
                 // Keep the existing deadline until another scroll extends it.
             }
@@ -35,7 +43,7 @@ struct CaptureMotion {
             paused = false
             return true
         }
-        paused = seconds - lastMovement >= 2
+        paused = seconds - lastMovement >= Self.idleSeconds
         // Avoid a sequence of identical JPEGs for a recording that never scrolls.
         return !paused && sample != reference
     }
@@ -109,7 +117,7 @@ final class CaptureDeadline {
     let queue = DispatchQueue(label: "ScrollSee.capture", qos: .userInitiated)
     private var pending: DispatchWorkItem?
 
-    func restart(after delay: TimeInterval = 2, action: @escaping () -> Void) {
+    func restart(after delay: TimeInterval = CaptureMotion.idleSeconds, action: @escaping () -> Void) {
         dispatchPrecondition(condition: .onQueue(queue))
         cancel()
         let item = DispatchWorkItem(block: action)

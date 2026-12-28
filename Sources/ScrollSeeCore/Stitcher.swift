@@ -9,7 +9,7 @@ enum StitchError: String, LocalizedError {
     var errorDescription: String? { rawValue }
 }
 
-struct Cleanup: Equatable, Sendable {
+struct Cleanup: Codable, Equatable, Sendable {
     var bar = true
     var dot = true
     var homeIndicator = false

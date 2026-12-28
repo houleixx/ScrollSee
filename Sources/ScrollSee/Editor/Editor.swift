@@ -2,11 +2,6 @@ import Photos
 import OSLog
 import SwiftUI
 
-private struct Mark {
-    let rect: CGRect
-    let hide: Bool
-}
-
 private enum Tool: String, CaseIterable {
     case join = "接缝"
     case clean = "消除"
@@ -26,13 +21,16 @@ private enum Tool: String, CaseIterable {
 }
 
 struct Editor: View {
-    let source: Source
+    @State private var item: Recent
+    @State private var saving = false
+    @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @State private var cleanup = Cleanup()
     @State private var strip: PhotoStrip?
     @State private var manualCuts: [Range<Int>]?
     @State private var joining = false
     @State private var result: UIImage?
+    @State private var appliedCleanup: Cleanup?
     @State private var skipped = 0
     @State private var reviewRows = [Int]()
     @State private var reviewIndex = 0
@@ -47,14 +45,45 @@ struct Editor: View {
     @State private var share: UIImage?
     @State private var message: String?
     @State private var failed: String?
-    @State private var confirm = false
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
+
+    init(item: Recent) {
+        let edits = item.state.edits
+        _item = State(initialValue: item)
+        _cleanup = State(initialValue: edits.cleanup)
+        _manualCuts = State(initialValue: edits.cuts)
+        _top = State(initialValue: edits.top)
+        _bottom = State(initialValue: edits.bottom)
+        _marks = State(initialValue: edits.marks)
+        _redo = State(initialValue: item.state.redo)
+    }
+
+    private var edits: Edits {
+        Edits(cleanup: cleanup, cuts: manualCuts, top: top, bottom: bottom, marks: marks)
+    }
+
+    @discardableResult private func persist() -> Bool {
+        item.state.edits = edits
+        item.state.redo = redo
+        if let result {
+            item.state.thumbnail = export(result, thumbnail: true).pngData()
+        } else {
+            item.state.thumbnail = nil
+        }
+        do {
+            try item.write()
+            return true
+        } catch {
+            message = "无法保存编辑记录，请检查剩余空间后重试。"
+            return false
+        }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if working {
+                if working && result == nil {
                     Spacer()
                     ProgressView("正在拼接画面…")
                     Spacer()
@@ -73,8 +102,19 @@ struct Editor: View {
                     ScrollViewReader { reader in
                         preview(result)
                             .clipped()
-                            .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .overlay { Rectangle().strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                            .overlay {
+                                if working {
+                                    HStack(spacing: 10) {
+                                        ProgressView()
+                                        Text("正在更新预览…").font(.subheadline.weight(.medium))
+                                    }
+                                    .padding(.horizontal, 18).padding(.vertical, 12)
+                                    .background(.regularMaterial, in: Capsule())
+                                    .allowsHitTesting(false)
+                                }
+                            }
+                            .padding(.horizontal, 14).padding(.top, 8)
                             .background(Color.page)
                         if let strip, strip.duplicates > 0 {
                             Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(.secondary)
@@ -98,15 +138,15 @@ struct Editor: View {
                         }
                     }
                     Divider()
-                    controls(result)
+                    controls(result).disabled(working || saving)
                 }
             }
             .navigationTitle("长图预览").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { confirm = true }
+                    Button("关闭") { if persist() { dismiss() } }.disabled(saving)
                 }
-                if let result, !working {
+                if let result {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if zoom > 1 && tool != .crop {
                             Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
@@ -114,18 +154,17 @@ struct Editor: View {
                         Button("复制", systemImage: "doc.on.doc") {
                             UIPasteboard.general.image = export(result)
                             message = "已复制图片"
-                        }
-                        Button("分享", systemImage: "square.and.arrow.up") { share = export(result) }
+                        }.disabled(working)
+                        Button("分享", systemImage: "square.and.arrow.up") { share = export(result) }.disabled(working)
                     }
                 }
             }
         }
         .tint(.lagoon)
         .task(id: cleanup) { await render() }
-        .confirmationDialog(
-            "关闭后清除本次临时素材和编辑，已保存的图片不受影响。", isPresented: $confirm, titleVisibility: .visible
-        ) {
-            Button("关闭并清除", role: .destructive) { dismiss() }
+        .interactiveDismissDisabled()
+        .onChange(of: phase) {
+            if phase == .background { persist() }
         }
         .fullScreenCover(isPresented: $joining) {
             if let strip {
@@ -236,6 +275,7 @@ struct Editor: View {
                         }
                         .frame(minHeight: proxy.size.height)
                 }
+                .squarePreviewEdges()
                 .scrollDisabled(drawing)
                 .simultaneousGesture(
                     MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
@@ -283,10 +323,11 @@ struct Editor: View {
                     Text("保存").font(.headline).frame(minWidth: 44, minHeight: 28)
                 }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                .disabled(saving)
                 .tint(Color(red: 0, green: 0.45, blue: 0.41)).foregroundStyle(.white)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 4)
     }
 
     @ViewBuilder
@@ -334,10 +375,14 @@ struct Editor: View {
     }
 
     private func render() async {
+        guard appliedCleanup != cleanup || result == nil else {
+            working = false
+            return
+        }
         working = true
         failed = nil
-        result = nil
         do {
+            let source = try await item.restore()
             if case .photos(let inputs, let direction) = source {
                 let prepared = try await PhotoStrip.prepare(inputs, direction: direction, cleanup: cleanup)
                 let image = try await prepared.compose(manualCuts ?? prepared.automatic)
@@ -355,22 +400,31 @@ struct Editor: View {
                 Logger().debug("Unmatched capture frames: \(count)")
                 #endif
             }
+            appliedCleanup = cleanup
         } catch {
             if Task.isCancelled { return }
-            failed = error.localizedDescription
+            if let appliedCleanup, result != nil {
+                cleanup = appliedCleanup
+                message = "更新失败，已保留之前的预览。\n" + error.localizedDescription
+            } else {
+                failed = error.localizedDescription
+            }
         }
         working = false
     }
 
-    private func export(_ image: UIImage) -> UIImage {
+    private func export(_ image: UIImage, thumbnail: Bool = false) -> UIImage {
         let w = image.size.width
         let h = image.size.height
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        let size = CGSize(width: w, height: max(1, floor(h * (1 - top - bottom))))
+        let visibleHeight = max(1, floor(h * (1 - top - bottom)))
+        let scale = thumbnail ? min(1, 120 / w) : 1
+        let size = CGSize(width: w * scale, height: thumbnail ? min(150, visibleHeight * scale) : visibleHeight)
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             let ctx = renderer.cgContext
+            ctx.scaleBy(x: scale, y: scale)
             ctx.translateBy(x: 0, y: -floor(h * top))
             image.draw(at: .zero)
             for mark in marks {
@@ -387,11 +441,15 @@ struct Editor: View {
     }
 
     private func save(_ image: UIImage) async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             message = "请在设置中允许添加照片"
             return
         }
+        let exported = edits
         guard let data = export(image).pngData() else {
             message = "图片编码失败"
             return
@@ -400,7 +458,19 @@ struct Editor: View {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in
                 PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
             }
-            message = "已保存到相册"
+            item.state.saved = exported
+            if persist() { message = "已保存到相册" }
         } catch { message = error.localizedDescription }
+    }
+}
+
+
+private extension View {
+    @ViewBuilder func squarePreviewEdges() -> some View {
+        if #available(iOS 26, *) {
+            scrollEdgeEffectHidden(true, for: .vertical)
+        } else {
+            self
+        }
     }
 }

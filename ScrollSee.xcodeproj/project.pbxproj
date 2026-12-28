@@ -15,6 +15,7 @@
 		412517961EDE66BF986CEAA8 /* Stitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408AA7258C9E198FBE9D1060 /* Stitcher.swift */; };
 		4405F2B22495F453DABD8D5F /* Movie.swift in Sources */ = {isa = PBXBuildFile; fileRef = C146F8F673A074015694BA5C /* Movie.swift */; };
 		4C94D65A95FF99973304799D /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01DAAA9E0B00B6A0D0C95CD /* Editor.swift */; };
+		A3B43573C98FEF30765B3891 /* Recent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C562E219AD7ED43FAFBB673C /* Recent.swift */; };
 		4EFD38D57A50D577AF749215 /* Source.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A0B887B3B52623F7D48741 /* Source.swift */; };
 		7100DE85AD61DA44F97E168C /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8027F327FB25FF1C6D0A914A /* SampleHandler.swift */; };
 		75623D0C08B14CB61789D87F /* JoinEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF56C905A849A0B6459B537 /* JoinEditor.swift */; };
@@ -85,6 +86,7 @@
 		C01DAAA9E0B00B6A0D0C95CD /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
 		C146F8F673A074015694BA5C /* Movie.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Movie.swift; sourceTree = "<group>"; };
 		DB3656CC7E36CE87F3F62E35 /* Frame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Frame.swift; sourceTree = "<group>"; };
+		C562E219AD7ED43FAFBB673C /* Recent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recent.swift; sourceTree = "<group>"; };
 		E2A0B887B3B52623F7D48741 /* Source.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Source.swift; sourceTree = "<group>"; };
 		E4E543EE4E9389E83CDC82C3 /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
 		E7981F59CA04725D7E487F69 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				6DAC4DC16E4F9449822404F1 /* CaptureMotion.swift */,
 				DB3656CC7E36CE87F3F62E35 /* Frame.swift */,
 				9857BDA0597BC6C44F9C158A /* PhotoStrip.swift */,
+				C562E219AD7ED43FAFBB673C /* Recent.swift */,
 				E2A0B887B3B52623F7D48741 /* Source.swift */,
 				408AA7258C9E198FBE9D1060 /* Stitcher.swift */,
 			);
@@ -334,6 +337,7 @@
 				215B9DD4F0FFD91CCF93630A /* PhotoStrip.swift in Sources */,
 				797F3AC71921B0AF511BFFA4 /* ScrollSeeApp.swift in Sources */,
 				A45014B2D754410EAAE12F2A /* ShareSheet.swift in Sources */,
+				A3B43573C98FEF30765B3891 /* Recent.swift in Sources */,
 				4EFD38D57A50D577AF749215 /* Source.swift in Sources */,
 				412517961EDE66BF986CEAA8 /* Stitcher.swift in Sources */,
 				F314339646A1DF2C6196D24F /* Tutorial.swift in Sources */,

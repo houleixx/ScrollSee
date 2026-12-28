@@ -10,15 +10,16 @@ struct Home: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var chooseDirection: Bool { !pendingPhotos.isEmpty }
     @State private var video: PhotosPickerItem?
-    @State private var sessions = [URL]()
-    @State private var source: Source?
-    @State private var showing = false
+    @State private var folders = [URL]()
+    @State private var recent = [Recent]()
+    @State private var current: Recent?
+    @State private var deleting: Recent?
     @State private var loading = false
     @State private var error: String?
     @State private var notified = false
     @State private var recording = false
     @State private var tutorial = false
-    @State private var seen = Set<URL>()
+    @AppStorage("lastOpenedRecording") private var lastOpenedRecording = 0.0
 
     var body: some View {
         NavigationStack {
@@ -71,26 +72,11 @@ struct Home: View {
                             row("play.rectangle", "导入录屏", "选择 60 秒以内的竖屏视频")
                         }
                     }.background(.background, in: RoundedRectangle(cornerRadius: 22))
-                    if !sessions.isEmpty {
-                        Text("待处理录制").font(.headline)
-                        ForEach(sessions, id: \.self) { url in
-                            HStack {
-                                Button(
-                                    "打开录制 · "
-                                        + Date(
-                                            timeIntervalSince1970: Double(
-                                                url.deletingPathExtension().lastPathComponent) ?? 0
-                                        ).formatted()
-                                ) {
-                                    open(.recording(url))
-                                }
-                                Spacer()
-                                Button(role: .destructive) {
-                                    Source.recording(url).discard()
-                                    refresh()
-                                } label: {
-                                    Image(systemName: "trash")
-                                }
+                    if !recent.isEmpty {
+                        Text("最近截图").font(.headline).padding(.bottom, -8)
+                        LazyVStack(spacing: 10) {
+                            ForEach(recent) { item in
+                                RecentRow(item: item) { open(item) } delete: { deleting = item }
                             }
                         }
                     }
@@ -98,7 +84,7 @@ struct Home: View {
                         Text("从控制中心开始").font(.headline)
                         step(1, "长按屏幕录制，选择 ScrollSee。")
                         step(2, "开始直播，在目标页面缓慢向上滑动。")
-                        step(3, "点通知看长图，点红色标记结束录屏。")
+                        step(3, "点红色标记结束录屏，再点通知看长图。")
                     }.padding(.vertical, 4)
                     Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
@@ -127,7 +113,7 @@ struct Home: View {
                     JoinPicker(inputs: pendingPhotos) { direction in
                         let photos = pendingPhotos
                         pendingPhotos = []
-                        if let direction { open(.photos(photos, direction: direction)) }
+                        if let direction { load { .photos(photos, direction: direction) } }
                     }
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
                 }
@@ -142,7 +128,7 @@ struct Home: View {
             // A notification tap may reach the delegate just after activation.
             try? await Task.sleep(for: .milliseconds(250))
             while !Task.isCancelled {
-                if !showing && !loading && !tutorial && !chooseDirection {
+                if current == nil && !loading && !tutorial && !chooseDirection {
                     refresh()
                 }
                 // The extension can finish after Home becomes active, even without notification permission.
@@ -167,14 +153,25 @@ struct Home: View {
                 return .movie(movie.url)
             }
         }
-        .fullScreenCover(
-            isPresented: $showing,
-            onDismiss: {
-                source?.discard()
-                source = nil
-                refresh()
+        .fullScreenCover(item: $current, onDismiss: {
+            folders = []
+            refresh()
+        }) { item in
+            Editor(item: item)
+        }
+        .alert("删除这张截图？", isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+        ), presenting: deleting) { item in
+            Button("删除", role: .destructive) {
+                do {
+                    try item.delete()
+                    refresh()
+                } catch { self.error = error.localizedDescription }
             }
-        ) { if let source { Editor(source: source) } }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("本机素材和编辑记录将永久删除。相册里的原图、视频和已保存图片不受影响。")
+        }
         .alert("提示", isPresented: Binding(get: { error != nil }, set: { _ in error = nil })) {
             Button("好") {}
         } message: {
@@ -206,7 +203,7 @@ struct Home: View {
 
     private func importPhotos() {
         let items = selection
-        load {
+        load(choose: true) {
             var data = [Data]()
             for item in items {
                 guard let bytes = try await item.loadTransferable(type: Data.self) else {
@@ -218,7 +215,7 @@ struct Home: View {
         }
     }
 
-    private func load(_ action: @escaping @MainActor () async throws -> Source) {
+    private func load(choose: Bool = false, _ action: @escaping @MainActor () async throws -> Source) {
         loading = true
         Task {
             defer {
@@ -228,28 +225,48 @@ struct Home: View {
             }
             do {
                 let input = try await action()
-                if case .photos(let data, _) = input, data.count > 1 {
+                if choose, case .photos(let data, _) = input, data.count > 1 {
                     pendingPhotos = data
                 } else {
-                    open(input)
+                    defer {
+                        if case .movie(let temporary) = input { try? FileManager.default.removeItem(at: temporary) }
+                    }
+                    open(try await Recent.store(input))
                 }
             } catch { self.error = error.localizedDescription }
         }
     }
 
-    private func open(_ input: Source) {
-        if case .recording(let url) = input {
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [
-                url.deletingPathExtension().lastPathComponent + ".pending"
-            ])
+    private func open(_ item: Recent) {
+        if case .recording = item.state.kind {
+            lastOpenedRecording = max(lastOpenedRecording, item.state.created.timeIntervalSince1970)
+            Inbox.markOpened(item.id)
+            let ids = [item.id.deletingPathExtension().lastPathComponent + ".pending"]
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
         }
-        source = input
-        showing = true
+        current = item
     }
 
     private func checkNotifications(fromButton: Bool = false) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
+        #if DEBUG
+        if let root = Inbox.root {
+            let delivered = await center.deliveredNotifications()
+            let pending = await center.pendingNotificationRequests()
+            let summary = """
+            authorized=\(settings.authorizationStatus == .authorized)
+            alerts=\(settings.alertSetting == .enabled)
+            banners=\(settings.alertStyle != .none)
+            center=\(settings.notificationCenterSetting == .enabled)
+            summary=\(settings.scheduledDeliverySetting == .enabled)
+            sound=\(settings.soundSetting == .enabled)
+            delivered=\(delivered.count), pending=\(pending.count)
+            """
+            try? summary.write(to: root.appendingPathComponent("notice-status.txt"), atomically: true, encoding: .utf8)
+        }
+        #endif
         if settings.authorizationStatus == .notDetermined {
             notified = (try? await center.requestAuthorization(options: [.alert])) == true
         } else {
@@ -269,23 +286,67 @@ struct Home: View {
         }.max()
         recording = started.map { (0..<30).contains(Date().timeIntervalSince1970 - $0) } ?? false
         let ready = Inbox.sessions("ready")
-        if ready != sessions { sessions = ready }
-        guard !tutorial, !loading, !chooseDirection else { return }
+        let urls = ready + Recent.folders()
+        if folders != urls {
+            folders = urls
+            recent = urls.compactMap { try? Recent.read($0) }.sorted { $0.state.created > $1.state.created }
+        }
+        guard !tutorial, !loading, !chooseDirection, deleting == nil else { return }
         if let id = notifications.requestedCapture {
-            let requested = ready.first { $0.deletingPathExtension().lastPathComponent + ".pending" == id }
-            if showing {
-                if case .recording(let current) = source, current == requested { notifications.requestedCapture = nil }
+            let requested = recent.first { $0.id.deletingPathExtension().lastPathComponent + ".pending" == id }
+            if let current {
+                if current.id == requested?.id { notifications.requestedCapture = nil }
+                return
+            }
+            if requested == nil, Inbox.sessions("pending").contains(where: { $0.lastPathComponent == id }) {
                 return
             }
             notifications.requestedCapture = nil
             if let requested {
-                seen.insert(requested)
-                open(.recording(requested))
+                open(requested)
                 return
             }
         }
-        if !recording, !showing, let newest = ready.last, seen.insert(newest).inserted {
-            open(.recording(newest))
+        if !recording, current == nil,
+            let newest = recent.first(where: { $0.id.pathExtension == "ready" }),
+            newest.state.created.timeIntervalSince1970 > lastOpenedRecording
+        {
+            open(newest)
         }
+    }
+}
+
+private struct RecentRow: View {
+    let item: Recent
+    let open: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Color.page.frame(width: 48, height: 60)
+                        .overlay {
+                            if let data = item.state.thumbnail, let image = UIImage(data: data) {
+                                Image(uiImage: image).resizable().scaledToFit()
+                            } else {
+                                Image(systemName: "photo.stack").foregroundStyle(Color.lagoon)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.state.created.formatted(date: .numeric, time: .shortened))
+                            .font(.subheadline.weight(.semibold))
+                        Text(item.state.status).font(.footnote).foregroundStyle(Color.lagoon)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .multilineTextAlignment(.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Button(role: .destructive, action: delete) {
+                Image(systemName: "trash").frame(width: 44, height: 44)
+            }.accessibilityLabel("删除截图")
+        }
+        .padding(12).background(.background, in: RoundedRectangle(cornerRadius: 18))
     }
 }

@@ -7,12 +7,6 @@ enum Source: Sendable {
     case recording(URL)
     case movie(URL)
 
-    func discard() {
-        switch self {
-        case .photos: break
-        case .movie(let url), .recording(let url): try? FileManager.default.removeItem(at: url)
-        }
-    }
 
     @concurrent func render(_ options: Cleanup) async throws -> (CGImage, Int) {
         let result = try await renderForReview(options)
@@ -47,7 +41,7 @@ enum Source: Sendable {
         }
         func prepare(_ image: CGImage) throws -> Frame {
             var frame = try Frame(image)
-            frame.squareTopCorners()
+            frame.fillStatusBarCorners()
             if options.homeIndicator { frame.removeHomeIndicator() }
             return frame
         }

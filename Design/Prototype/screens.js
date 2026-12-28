@@ -35,7 +35,7 @@ function service(){
 function guide(n){
  let k=flows[n-1];return `<header>${logo(34)}<strong>ScrollSee</strong>${b(4,'跳过','muted')}</header>
  <div class="poster p${n}">${n===1?cc()+'<div class="hand">'+icon('Hand',51)+'</div>':n===2?service():'<div class="sheetpic">'+mini(0)+'</div><div class="arrow">'+icon('ArrowUp',48)+icon('Hand',38)+'</div>'}</div>
- <div class="guideText"><div class="kicker">使用教程　0${n} / 03</div><h1>${['','长按屏幕录制','选择 ScrollSee','慢慢向上滑动'][n]}</h1><p>${['','打开要截取的页面，从右上角下拉控制中心。长按屏幕录制按钮。','勾选 ScrollSee，轻点「开始直播」。在倒计时结束前收起控制中心。','滚动后停留 2 秒即完成采集。轻点通知查看长图，点红色录制标记结束系统录屏。'][n]}</p><small>${['','没找到？先在控制中心添加「屏幕录制」。','画面仅在本机处理，不录音。请先隐藏敏感信息。','返回应用或轻点通知，即可查看长截图。'][n]}</small></div>
+ <div class="guideText"><div class="kicker">使用教程　0${n} / 03</div><h1>${['','长按屏幕录制','选择 ScrollSee','慢慢向上滑动'][n]}</h1><p>${['','打开要截取的页面，从右上角下拉控制中心。长按屏幕录制按钮。','勾选 ScrollSee，轻点「开始直播」。在倒计时结束前收起控制中心。','滚动后停留 2 秒即完成采集。点红色标记结束系统录屏，再点通知查看长图。'][n]}</p><small>${['','没找到？先在控制中心添加「屏幕录制」。','画面仅在本机处理，不录音。请先隐藏敏感信息。','返回应用或轻点通知，即可查看长截图。'][n]}</small></div>
  <div class="guideFoot"><div class="dots">${[1,2,3].map(x=>b(x,'',n===x?'on':'')).join('')}</div><div class="flex">${n>1?round(n-1,'ArrowLeft'):''}${cta(n+1,n===3?'开始使用':'下一步 '+icon('ArrowRight',18))}</div></div>`
 }
 function row(n,i,t,d){return b(n,'<i class="badge">'+icon(i,23)+'</i><div><b>'+t+'</b><small>'+d+'</small></div>'+icon('ChevronRight',18),'row')}
@@ -44,8 +44,8 @@ function home(pending=false,allowed=false){
  <div class="body"><div class="hero"><h2>滚动截图</h2><p>点「开始直播」后，切换到要截图的 App，缓慢向上滑动。</p>
  ${b(8,recDot+'开始滚动截图','start')}<div class="sheetpic">${mini(0)}</div><div class="laser"></div></div>
  <h3>从相册导入</h3><div class="card">${row(16,'Images','拼接截图','按顺序选择，最多 12 张')}${row(17,'Film','导入录屏','选择 60 秒内的竖屏视频')}</div>
- ${pending?'<h3>待处理录制</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<b>'+t+'</b>')+round(15,'Trash2')+'</div>').join('')+'</div>':
- '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，停留 2 秒自动完成采集。','点通知看长图，点红色标记结束录屏。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
+ ${pending?'<h3>最近截图</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<span><b>'+t+'</b><small>'+(i?'已保存':'已编辑')+'</small></span>')+round(15,'Trash2')+'</div>').join('')+'</div>':
+ '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，停留 2 秒自动完成采集。','点红色标记结束录屏，再点通知看长图。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
  <div class="privacy">${icon('ShieldCheck',15)} 仅在本机处理，不录制声音</div></div>`
 }
 function library(video){
@@ -122,13 +122,13 @@ function render(n){
  if(n===45)return nav('ScrollSee',round(44,'ChevronLeft'))+'<div class="body prefs">'+logo(78)+'<h3>允许 ScrollSee 访问</h3><div class="card">'+row(20,'Images','照片','仅添加照片')+row(44,'Bell','通知','允许通知 · 横幅')+'</div><p>返回应用后，再次尝试刚才的操作。</p>'+cta(44,'返回 ScrollSee')+'</div>'
  if(n===46)return nav('最近项目',b(4,'取消'))+'<div class="help body"><div class="bigSymbol">'+icon('Images',46)+'</div><h2>暂无可选素材</h2><p>先拍摄几张有重叠的截图，或录制一段屏幕视频，再回来选择。</p>'+b(4,'返回首页','simple')+'</div>'
  if(n===47)return nav('视频',b(17,'取消'),b(18,'选取'))+'<div class="videoCard">'+mini(0)+b(18,icon('Play',26),'videoPlay')+'</div><div class="time">00:00 <i></i> 00:19</div>'
- if(n===48)return editor()+progress(19).replace('正在拼接画面','正在更新预览').replace('正在对齐相邻画面','正在应用消除选项')
+ if(n===48)return editor(21).replace('<div class="scroll">',b(20,'<i></i>正在更新预览…','previewProgress')+'<div class="scroll">')
  if(n<=3)return guide(n)
- if(n===4||n===14)return home(n===14)
+ if(n===4||n===14||n===29)return home(n!==4)
  if(n===5)return home()+dialog('“ScrollSee”想给你发送通知','采集完成后，轻点通知即可查看长图。',[[6,'不允许'],[44,'允许']])
  if(n===6)return home()+dialog('通知未开启','你仍可直接返回应用查看长图。需要提醒时，请到系统设置中允许通知。',[[4,'好'],[45,'查看设置']])
  if(n<=13)return broadcast(n)
- if(n===15)return home(true)+dialog('删除这次录制？','临时画面将被清除，相册里的照片不受影响。',[[14,'取消'],[4,'删除','danger']])
+ if(n===15)return home(true)+dialog('删除这张截图？','本机素材和编辑记录将永久删除。相册里的原图、视频和已保存图片不受影响。',[[14,'取消'],[4,'删除','danger']])
  if(n<18)return library(n===17)
  if(n===18)return library(false)+progress(n)
  if(n===19)return home()+progress(n)
@@ -136,7 +136,7 @@ function render(n){
  if(n===33)return editor()+share()
  if(n===34||n===35)return external(n)
  if(n>=37&&n<=41)return failure(n)
- let msg={29:['关闭并清除？','将清除本次临时素材和编辑，已保存的图片不受影响。',[[20,'取消'],[4,'关闭并清除','danger']]],
+ let msg={
  30:['允许“ScrollSee”添加照片？','仅将编辑好的长截图保存到你的相册。',[[36,'不允许'],[31,'允许']]],
  31:['已保存到相册','长截图已保存为 PNG 图片。',[[20,'好']]],
  32:['已复制图片','可在聊天或备忘录中粘贴。',[[20,'好']]],

@@ -26,7 +26,7 @@ xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/
 
 ## 模拟器预览
 
-在模拟器安装并运行一次应用。下面的命令把测试生成的 21 张中文画面放入模拟器的共享目录。仅在只启动一台测试模拟器、且应用没有未保存编辑时运行。关闭预览后应用会清理样本。
+在模拟器安装并运行一次应用。下面的命令把测试生成的 21 张中文画面放入模拟器的共享目录。仅在只启动一台测试模拟器、且应用没有未保存编辑时运行。关闭后可在「最近截图」中删除该样本。
 
 ```sh
 group=$(xcrun simctl get_app_container booted com.holly.ScrollSee groups | awk '$1=="group.com.holly.ScrollSee"{print $2}')

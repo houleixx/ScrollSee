@@ -181,3 +181,20 @@ func topCornersFollowLocalBackground(mask: Int) throws {
     }
     #expect(frame.pixels.dropFirst(36 * 240) == original.dropFirst(36 * 240))
 }
+
+@Test func statusBarColorCoversDifferentWallpapersWithoutHidingIcons() throws {
+    var frame = try sample(0, flat: true)
+    let background: UInt32 = 0x21191a
+    frame.pixels = Array(repeating: background, count: frame.pixels.count)
+    for y in 0..<29 {
+        for x in 0..<29 where (29 - x) * (29 - x) + (29 - y) * (29 - y) > 29 * 29 {
+            frame.pixels[y * 240 + x] = 0x550e04
+            frame.pixels[y * 240 + 239 - x] = 0x723509
+        }
+    }
+    let icons = [11 * 240 + 23, 11 * 240 + 221, 45 * 240]
+    for i in icons { frame.pixels[i] = 0xffffff }
+    frame.fillStatusBarCorners()
+    #expect(icons.allSatisfy { frame.pixels[$0] == 0xffffff })
+    #expect(frame.pixels.allSatisfy { $0 == background || $0 == 0xffffff })
+}

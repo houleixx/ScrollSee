@@ -257,3 +257,28 @@ extension Frame {
         }
     }
 }
+
+extension Frame {
+    // During app switching, ReplayKit can include the wallpaper around the
+    // status bar. Use its interior color, never sample the wallpaper itself.
+    mutating func fillStatusBarCorners() {
+        guard height >= width * 19 / 10 else { return }
+        let color = pixels[(width / 80) * width + width / 5]
+        // Fixed safe margins in thousandths of the screen width. Narrow the
+        // fill before the clock and cellular icons, leaving those pixels intact.
+        let margins = [
+            (0, 175), (5, 116), (10, 94), (20, 67), (30, 50), (40, 40),
+            (50, 32), (65, 23), (80, 16), (100, 10), (125, 6), (165, 4)
+        ]
+        for ((start, a), (end, b)) in zip(margins, margins.dropFirst()) {
+            for y in (start * width / 1000)..<(end * width / 1000) {
+                let t = max(0, y * 1000 - start * width)
+                let inset = (a * width - (a - b) * t / (end - start) + 999) / 1000
+                for x in 0..<inset {
+                    pixels[y * width + x] = color
+                    pixels[(y + 1) * width - 1 - x] = color
+                }
+            }
+        }
+    }
+}

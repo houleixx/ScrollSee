@@ -6,6 +6,14 @@ enum Inbox {
         return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
     }
 
+    static func markOpened(_ folder: URL) {
+        try? Data().write(to: folder.appendingPathComponent(".opened"))
+    }
+
+    static func wasOpened(_ folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent(".opened").path)
+    }
+
     static func removeAbandonedCaptures() {
         for directory in sessions("pending") {
             guard let start = Double(directory.deletingPathExtension().lastPathComponent),
