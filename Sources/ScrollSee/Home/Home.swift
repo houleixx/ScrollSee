@@ -114,11 +114,13 @@ struct Home: View {
                 }
             }
         }
+        .blur(radius: chooseDirection ? 3 : 0)
+        .allowsHitTesting(!chooseDirection)
         .accessibilityHidden(chooseDirection)
-        .overlay(alignment: .bottom) {
+        .overlay {
             if chooseDirection {
-                ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.38).ignoresSafeArea()
+                ZStack {
+                    Color.black.opacity(0.46).ignoresSafeArea()
                         .onTapGesture { pendingPhotos = [] }
                         .transition(.opacity)
                         .accessibilityHidden(true)
@@ -127,7 +129,7 @@ struct Home: View {
                         pendingPhotos = []
                         if let direction { open(.photos(photos, direction: direction)) }
                     }
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
                 }
             }
         }

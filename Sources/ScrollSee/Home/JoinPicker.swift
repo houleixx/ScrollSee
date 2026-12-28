@@ -7,73 +7,98 @@ struct JoinPicker: View {
     @State private var thumbnails = [CGImage]()
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        VStack(spacing: 18) {
-            HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("选择拼接方式").font(.title2.bold())
-                    Text("已选 \(inputs.count) 张 · 按选择顺序排列").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button { select(nil) } label: {
-                    Image(systemName: "xmark").font(.subheadline.bold())
-                        .foregroundStyle(.secondary).frame(width: 34, height: 34)
-                        .background(Color.page, in: Circle()).frame(width: 44, height: 44)
-                }.accessibilityLabel("取消")
-            }
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                option(.vertical, title: "上下拼接", detail: "自动去除重叠")
-                option(.horizontal, title: "左右拼接", detail: "等高并排保留")
-            }
-            Label("拼接后可拖动图片微调接缝", systemImage: "hand.draw")
-                .font(.footnote).foregroundStyle(.secondary)
+        let panel = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let dark = scheme == .dark
+        ViewThatFits(in: .vertical) {
+            content.fixedSize(horizontal: false, vertical: true)
+            ScrollView { content }
         }
-        .padding(20)
-        .background(.background, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 18, y: 6)
-        .padding(.horizontal, 12).padding(.bottom, 8)
+        .frame(maxWidth: 430)
+        .background(dark ? Color(red: 0.13, green: 0.20, blue: 0.26) : .white, in: panel)
+        .clipShape(panel)
+        .overlay(panel.strokeBorder(.white.opacity(dark ? 0.76 : 0), lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 22, y: 8)
+        .padding(15)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { select(nil) }
         .task { thumbnails = await Self.previews(Array(inputs.prefix(2))) }
     }
 
+    private var content: some View {
+        VStack(spacing: 18) {
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("选择拼接方式").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text("已选 \(inputs.count) 张 · 按选择顺序排列")
+                        .font(.subheadline).foregroundStyle(.primary.opacity(0.8))
+                }
+                Spacer(minLength: 0)
+                Button { select(nil) } label: {
+                    Image(systemName: "xmark").font(.subheadline.bold())
+                        .foregroundStyle(.primary).frame(width: 36, height: 36)
+                        .background(.primary.opacity(0.09), in: Circle()).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("取消")
+            }
+            .padding(.leading, 6)
+            VStack(spacing: 12) {
+                option(.vertical, title: "上下拼接", detail: "自动去除重叠")
+                option(.horizontal, title: "左右拼接", detail: "等高并排保留")
+            }
+            Text("拼接后可拖动微调接缝").font(.footnote).foregroundStyle(.primary.opacity(0.8))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 22)
+    }
+
     private func option(_ direction: JoinDirection, title: String, detail: String) -> some View {
         let vertical = direction == .vertical
+        let fill = vertical ? Color(red: 0.49, green: 0.93, blue: 0.81) : Color(red: 0.72, green: 0.83, blue: 1)
         return Button { select(direction) } label: {
-            VStack(spacing: 6) {
-                if !typeSize.isAccessibilitySize {
-                    let arrangement = vertical ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 3))
-                    arrangement {
-                        ForEach(0..<2, id: \.self) { index in
-                            Color.lagoon.opacity(0.12)
-                                .frame(width: vertical ? 68 : 48, height: vertical ? 46 : 74)
-                                .overlay {
-                                    if thumbnails.indices.contains(index) {
-                                        Image(decorative: thumbnails[index], scale: 1)
-                                            .resizable().scaledToFill()
-                                    }
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.09)))
-                        }
-                    }
-                    .shadow(color: .black.opacity(0.08), radius: 3, y: 2)
-                    .frame(height: 108)
+            HStack(spacing: 12) {
+                if typeSize <= .xxLarge {
+                    preview(vertical: vertical)
                 }
-                Label(title, systemImage: vertical ? "arrow.down" : "arrow.right")
-                    .font(.headline).foregroundStyle(Color.lagoon)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).font(.title3.bold())
+                    Text(detail).font(.subheadline)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.headline.bold())
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(Color.lagoon.opacity(0.075), in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.lagoon.opacity(0.16)))
+            .foregroundStyle(Color(red: 0.04, green: 0.12, blue: 0.17))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: 100)
+            .background(fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityHint(detail)
+    }
+
+    private func preview(vertical: Bool) -> some View {
+        let arrangement = vertical ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 3))
+        return arrangement {
+            ForEach(0..<2, id: \.self) { index in
+                Color.black.opacity(0.09)
+                    .frame(width: vertical ? 68 : 42, height: vertical ? 36 : 60)
+                    .overlay {
+                        if thumbnails.indices.contains(index) {
+                            Image(decorative: thumbnails[index], scale: 1).resizable().scaledToFill()
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.black.opacity(0.12)))
+            }
+        }
+        .frame(width: 88)
+        .accessibilityHidden(true)
     }
 
     @concurrent private static func previews(_ inputs: [Data]) async -> [CGImage] {

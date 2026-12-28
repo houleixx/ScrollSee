@@ -110,8 +110,8 @@ function joinPanel(horizontal){
 }
 function render(n){
  if(n===49){
-   const choice=(id,title,detail,arrow)=>b(id,'<div class="pair">'+scene(0)+scene(1)+'</div><strong>'+icon(arrow,18)+title+'</strong><small>'+detail+'</small>','joinChoice')
-   return home()+'<div class="shade joinDialog"><div class="joinSheet"><div class="joinHeading"><div><h2>选择拼接方式</h2><small>已选 3 张 · 按选择顺序排列</small></div>'+round(4,'X')+'</div><div class="joinOptions">'+choice(50,'上下拼接','自动去除重叠','ArrowDown')+choice(52,'左右拼接','等高并排保留','ArrowRight')+'</div><small>'+icon('Hand',16)+' 拼接后可拖动图片微调接缝</small></div></div>'
+   const choice=(id,title,detail)=>b(id,'<div class="pair">'+scene(0)+scene(1)+'</div><div><strong>'+title+'</strong><small>'+detail+'</small></div>'+icon('ChevronRight',20),'joinChoice')
+   return home()+'<div class="shade joinDialog"><div class="joinSheet"><div class="joinHeading"><div><h2>选择拼接方式</h2><small>已选 3 张 · 按选择顺序排列</small></div>'+round(4,'X')+'</div><div class="joinOptions">'+choice(50,'上下拼接','自动去除重叠')+choice(52,'左右拼接','等高并排保留')+'</div><small>拼接后可拖动微调接缝</small></div></div>'
  }
  if(n===50||n===52)return editor(n)
  if(n===51||n===53)return joinPanel(n===53)
