@@ -27,7 +27,7 @@ struct Stitcher {
     init(_ cleanup: Cleanup = Cleanup()) { self.cleanup = cleanup }
 
     // Compare the same number of samples per candidate so short overlaps have no inherent advantage.
-    private func offset(_ next: [Int], oldHeight: Int, newHeight: Int) -> Int? {
+    static func offset(_ signature: [Int], _ next: [Int], oldHeight: Int, newHeight: Int) -> Int? {
         let height = min(oldHeight, newHeight)
         let inset = height / 7
         // Anchor the overlap at the bottom of the first image and top of the second.
@@ -72,26 +72,6 @@ struct Stitcher {
         return minimum < 160 ? shift : nil
     }
 
-    // Photo selections are intentional. Keep every image even if there is no
-    // measurable motion. Video samples, in contrast, often contain idle frames.
-    mutating func appendPhoto(_ frame: Frame) throws {
-        let count = matches
-        let before = skipped
-        let first = previous == nil
-        try append(frame, minimumShift: 1)
-        guard !first, matches == count else { return }
-
-        let w = frame.width
-        guard canvas.count + frame.pixels.count <= min(14_000_000, 16000 * w) else {
-            throw StitchError.limit
-        }
-        canvas.append(contentsOf: frame.pixels)
-        previous = frame
-        signature = frame.signature
-        masks = frame.overlays(cleanup)
-        skipped = before + 1
-    }
-
     mutating func append(_ frame: Frame, minimumShift: Int = 2) throws {
         let w = frame.width
         let h = frame.height
@@ -104,7 +84,7 @@ struct Stitcher {
         }
         guard old.width == w else { throw StitchError.size }
         let next = frame.signature
-        guard let dy = offset(next, oldHeight: old.height, newHeight: h) else {
+        guard let dy = Self.offset(signature, next, oldHeight: old.height, newHeight: h) else {
             skipped += 1
             return
         }
@@ -116,6 +96,21 @@ struct Stitcher {
         let seam = (old.height + dy) / 2
         canvas.removeLast((old.height - seam) * w)
         canvas.append(contentsOf: frame.pixels[((seam - dy) * w)...])
+        Self.repair(old, frame, masks: masks, newMasks: newMasks, dy: dy) { first, index, pixel in
+            canvas[(base + (first ? 0 : dy)) * w + index] = pixel
+        }
+        previous = frame
+        signature = next
+        masks = newMasks
+        matches += 1
+    }
+
+    static func repair(
+        _ old: Frame, _ frame: Frame, masks: [CGRect], newMasks: [CGRect], dy: Int,
+        write: (Bool, Int, UInt32) -> Void
+    ) {
+        let w = frame.width, h = frame.height
+        let seam = (old.height + dy) / 2
         // Only borrow pixels visible in the other frame, away from fixed headers and footers.
         for (rects, other, source, delta, lower, upper) in [
             (masks, newMasks, frame, -dy, dy + h / 7, seam),
@@ -128,20 +123,20 @@ struct Stitcher {
                 for y in lo..<hi {
                     for x in max(0, Int(rect.minX))..<min(w, Int(rect.maxX)) {
                         if other.contains(where: { $0.contains(CGPoint(x: x, y: y + delta)) }) { continue }
-                        let index = (base + y + (delta > 0 ? dy : 0)) * w + x
-                        canvas[index] = source.pixels[(y + delta) * w + x]
+                        let index = y * w + x
+                        write(delta < 0, index, source.pixels[(y + delta) * w + x])
                     }
                 }
             }
         }
-        previous = frame
-        signature = next
-        masks = newMasks
-        matches += 1
     }
 
     func image() throws -> CGImage {
         guard let w = previous?.width else { throw StitchError.unreadable }
+        return try Self.image(canvas, width: w)
+    }
+
+    static func image(_ canvas: [UInt32], width w: Int) throws -> CGImage {
         let data = canvas.withUnsafeBytes { Data($0) }
         guard let provider = CGDataProvider(data: data as CFData),
             let result = CGImage(

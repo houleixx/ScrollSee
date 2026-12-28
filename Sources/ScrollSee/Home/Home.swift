@@ -5,6 +5,7 @@ import UserNotifications
 struct Home: View {
     @Environment(\.scenePhase) private var phase
     @State private var selection = [PhotosPickerItem]()
+    @State private var chooseDirection = false
     @State private var video: PhotosPickerItem?
     @State private var sessions = [URL]()
     @State private var source: Source?
@@ -49,7 +50,7 @@ struct Home: View {
                             selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
                             matching: .images
                         ) {
-                            row("photo.stack", "拼接截图", "从上到下选择，最多 12 张")
+                            row("photo.stack", "拼接截图", "上下去重或左右拼接，最多 12 张")
                         }
                         Divider().padding(.leading, 74)
                         PhotosPicker(selection: $video, matching: .videos) {
@@ -111,18 +112,13 @@ struct Home: View {
         }
         .onChange(of: phase) { if phase == .active { refresh() } }
         .onChange(of: selection) {
-            let items = selection
-            guard !items.isEmpty else { return }
-            load {
-                var data = [Data]()
-                for item in items {
-                    guard let bytes = try await item.loadTransferable(type: Data.self) else {
-                        throw StitchError.unreadable
-                    }
-                    data.append(bytes)
-                }
-                return .photos(data)
-            }
+            if selection.count > 1 { chooseDirection = true }
+            else if selection.count == 1 { importPhotos(.vertical) }
+        }
+        .confirmationDialog("按选择顺序拼接，预览时可调整接缝", isPresented: $chooseDirection, titleVisibility: .visible) {
+            Button("上下拼接 · 自动去重") { importPhotos(.vertical) }
+            Button("左右拼接") { importPhotos(.horizontal) }
+            Button("取消", role: .cancel) { selection = [] }
         }
         .onChange(of: video) {
             guard let video else { return }
@@ -170,6 +166,20 @@ struct Home: View {
         }.padding().contentShape(Rectangle())
     }
 
+    private func importPhotos(_ direction: JoinDirection) {
+        let items = selection
+        load {
+            var data = [Data]()
+            for item in items {
+                guard let bytes = try await item.loadTransferable(type: Data.self) else {
+                    throw StitchError.unreadable
+                }
+                data.append(bytes)
+            }
+            return .photos(data, direction: direction)
+        }
+    }
+
     private func load(_ action: @escaping @MainActor () async throws -> Source) {
         loading = true
         Task {
@@ -194,7 +204,7 @@ struct Home: View {
 
     private func refresh() {
         sessions = Inbox.sessions("ready")
-        if !tutorial, !loading, !showing, let newest = sessions.last, seen.insert(newest).inserted {
+        if !tutorial, !loading, !showing, !chooseDirection, let newest = sessions.last, seen.insert(newest).inserted {
             open(.recording(newest))
         }
     }

@@ -49,7 +49,7 @@ function home(pending=false,allowed=false){
  <div class="privacy">${icon('ShieldCheck',15)} 仅在本机处理，不录制声音</div></div>`
 }
 function library(video){
- return `<div class="sheetHead"></div>${nav(video?'视频':'选择截图',b(4,'取消'),video?'<i></i>':b(18,'添加 (3)','add'))}<div class="album">${icon('Clock3',17)} 最近项目 ${icon('ChevronDown',15)}</div>
+ return `<div class="sheetHead"></div>${nav(video?'视频':'选择截图',b(4,'取消'),video?'<i></i>':b(49,'添加 (3)','add'))}<div class="album">${icon('Clock3',17)} 最近项目 ${icon('ChevronDown',15)}</div>
  <div class="grid">${Array.from({length:15},(_,i)=>b(video?(i%5===1?39:47):0,((i%5===3||i%5===4)?scene(i):mini(i<3?0:i%4))+(video?'<label>'+icon('Video',15)+' '+['0:19','1:13','0:38','0:25','0:41'][i%5]+'</label>':'<em>'+(i<3?i+1:'')+'</em>'),(!video&&i<3?'sel ':'')+'thumb')).join('')}</div>
  <div class="pickerHint">${video?'选择一段竖屏录制':'建议相邻截图至少保留半屏重叠'}</div>`
 }
@@ -71,19 +71,19 @@ function broadcast(n){
 function editor(n=20){
  const modes=[21,23,24,25],active=n===26?24:modes.includes(n)?n:null
  const switches=['底部指示条','滚动条','小白点'].map((t,i)=>'<button class="switch" role="switch" aria-checked="'+(n!==21)+'" data-clean="'+i+'">'+t+'<i></i></button>').join('')
- const adjust=n===23?'<div class="sliders"><label>顶部<input aria-label="顶部" type="range" min="0" max="40" value="13"></label><label>底部<input aria-label="底部" type="range" min="0" max="40" value="9"></label><button data-reset>重置裁剪</button></div>':
+ const adjust=n===23?'<div class="drawBar"><span>拖动剪刀裁剪上下边缘</span><button class="simple" data-reset>重置裁剪</button></div>':
  !active?'':active===21?'<div class="toggles">'+switches+'</div><small class="tip">用相邻画面补全遮挡，效果取决于重叠范围。</small>':
  '<div class="drawBar"><span>拖动框选'+(active===24?'隐私信息':'重点内容')+'</span>'+b(26,icon('Undo2'),'round')+b(25,icon('Redo2'),'round')+'</div><small class="tip">再点当前工具可滚动长图。</small>'
  return `<div class="editor">${nav('长图预览',b(29,'关闭'),'<div class="exportIcons">'+(n===22?round(20,'MoveHorizontal'):'')+b(32,icon('Copy',20),'round copyImage')+b(33,icon('Share',20),'round shareImage')+'</div>')}
  <div class="canvas ${n===22?'zoom':''} ${[24,25,26].includes(n)?'draw':''} ${n===23?'crop':''}" data-mode="${active||0}">
- <div class="scroll">${article()}${n===27?article():''}</div>
+ <div class="scroll">${n===52?'<div class="panorama">'+scene(0)+scene(1)+'</div>':article()}</div>
  ${[0,1,2].map(i=>'<div class="artifact a'+i+'" '+(n===21?'':'hidden')+'></div>').join('')}
  ${[24,25,26].includes(n)?'<div class="coverMark"></div>':''}
  ${n===25?'<div class="redMark"></div>':''}
- ${n===23?'<div class="cropTop"></div><div class="cropBottom"></div>':''}
+ ${n===23?'<div class="cropTop"><button class="snip" aria-label="顶部剪刀">'+icon('Scissors')+'</button></div><div class="cropBottom"><button class="snip" aria-label="底部剪刀">'+icon('Scissors')+'</button></div>':''}
  </div>
- ${n===27||n===28?'<div class="flag">'+icon('Info',16)+(n===27?'1 处按原图直接拼接，已保留重复内容。':'有 3 帧未匹配，请检查首尾及接缝。')+'</div>':''}
- <div class="panel">${adjust}<div class="tools">${modes.map((m,i)=>b(active===m?20:m,icon(['WandSparkles','Crop','RectangleHorizontal','PencilLine'][i],22)+['消除','裁剪','遮挡','标注'][i],active===m?'active':'')).join('')}${b(30,'保存','cta')}</div></div></div>`
+ ${n===27||n===28?'<div class="flag">'+icon('Info',16)+(n===27?'已移除 1 张重复截图。':'有 3 帧未匹配，请检查首尾及接缝。')+'</div>':''}
+ <div class="panel">${adjust}<div class="tools">${[50,52].includes(n)?b(n+1,icon('Columns2')+'接缝'):''}${modes.map((m,i)=>b(active===m?20:m,icon(['WandSparkles','Scissors','RectangleHorizontal','PencilLine'][i],22)+['消除','裁剪','遮挡','标注'][i],active===m?'active':'')).join('')}${b(30,'保存','cta')}</div></div></div>`
 }
 function external(n){
  const users=['文件传输助手','山野同好会','陈晨','小林','周末徒步小组','一帆'];
@@ -103,7 +103,17 @@ function failure(n){
  41:['StretchVertical','长图超过处理上限','请分段处理。单张长图最高 16,000 像素，总量最多 1,400 万像素。',16,'减少图片数量']}[n]
  return '<div class="help body">'+nav('长图预览',round(4,'X'))+'<div class="bigSymbol">'+icon(data[0],50)+'</div><h2>'+data[1]+'</h2><p>'+data[2]+'</p>'+cta(data[3],data[4])+b(4,'返回首页','simple')+'</div>'
 }
+function joinPanel(horizontal){
+ const back=horizontal?52:50
+ const side=i=>'<div class="piece"><div class="stripArt">'+(horizontal?scene(i):article())+'</div><i>'+icon(horizontal?'MoveHorizontal':'MoveVertical')+'</i></div>'
+ return nav('调整拼接',b(back,'取消'),b(back,'完成'))+'<div class="joinCount">接缝 1 / 1</div><div class="joinArea '+(horizontal?'across':'')+'">'+side(0)+side(1)+'</div><p class="tip">分别'+(horizontal?'左右':'上下')+'拖动两张图，让内容在绿线处衔接</p><button class="simple resetJoin">重置全部接缝</button>'
+}
 function render(n){
+ if(n===49)return home()+dialog('选择拼接方向','按选择顺序拼接，预览时可调整接缝',[[50,'上下拼接 · 自动去重'],[52,'左右拼接'],[4,'取消']],'joinDialog')
+ if(n===50||n===52)return editor(n)
+ if(n===51||n===53)return joinPanel(n===53)
+ if(n===54)return joinPanel(false)+dialog('调整接缝？','图片位置会改变，并清除现有裁剪和标记。',[[50,'清除编辑并应用','danger'],[51,'取消']])
+
  if(n===43)return b(1,logo(124)+'<strong>ScrollSee</strong>','splash')
  if(n===44)return home(false,true)
  if(n===45)return nav('ScrollSee',round(44,'ChevronLeft'))+'<div class="body prefs">'+logo(78)+'<h3>允许 ScrollSee 访问</h3><div class="card">'+row(20,'Images','照片','仅添加照片')+row(44,'Bell','通知','允许通知 · 横幅')+'</div><p>返回应用后，再次尝试刚才的操作。</p>'+cta(44,'返回 ScrollSee')+'</div>'

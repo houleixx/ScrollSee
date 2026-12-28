@@ -1,6 +1,5 @@
 // Run after render-design.cjs from the repository root.
 const fs=require('node:fs')
-const {execFileSync}=require('node:child_process')
 const read=name=>fs.readFileSync('Design/'+name,'utf8')
 const icons={}
 function add(name,format){
@@ -18,13 +17,3 @@ const html=read('index.html')
   .replace('<body>',()=>'<body><!--\n'+read('Prototype/Lucide-LICENSE.txt')+'\n--><script>globalThis.iconFiles='+JSON.stringify(icons)+'</script>')
 fs.mkdirSync('Deliverables',{recursive:true})
 fs.writeFileSync('Deliverables/ScrollSee.html',html)
-function archive(name,files){
-  const path='Deliverables/ScrollSee-'+name+'.zip'
-  fs.rmSync(path,{force:true})
-  execFileSync('zip',['-qrX',path,...files,'-x','*/.*'])
-}
-const files=['Design/AppIcon','Scripts/export-icons.cjs','Sources/ScrollSee/Assets.xcassets/AppIcon.appiconset']
-archive('Icons',files)
-archive('Design',[...files,'Design/index.html','Design/Prototype','Design/README.md','Design/Overview.png','Design/Screenshots',
- 'Scripts/design-symbols.cjs','Scripts/render-design.cjs','Scripts/package-design.cjs',
- 'Deliverables/ScrollSee.html','Deliverables/ScrollSee.pdf','Deliverables/Screens'])

@@ -6,9 +6,9 @@ struct Frame {
     let height: Int
     var pixels: [UInt32]
 
-    init(_ image: CGImage, targetWidth: Int? = nil) throws {
+    init(_ image: CGImage, targetWidth: Int? = nil, targetHeight: Int? = nil) throws {
         width = targetWidth ?? image.width
-        height = Int((Double(image.height) * Double(width) / Double(image.width)).rounded())
+        height = targetHeight ?? Int((Double(image.height) * Double(width) / Double(image.width)).rounded())
         guard width >= 64, height >= 16, height <= 16000, width * height <= 12_000_000 else {
             throw StitchError.size
         }

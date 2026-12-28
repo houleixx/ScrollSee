@@ -7,6 +7,7 @@ private struct Mark {
 }
 
 private enum Tool: String, CaseIterable {
+    case join = "接缝"
     case clean = "消除"
     case crop = "裁剪"
     case hide = "遮挡"
@@ -14,8 +15,9 @@ private enum Tool: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .join: "rectangle.split.2x1"
         case .clean: "wand.and.stars"
-        case .crop: "crop"
+        case .crop: "scissors"
         case .hide: "rectangle.fill"
         case .outline: "pencil.tip"
         }
@@ -26,6 +28,9 @@ struct Editor: View {
     let source: Source
     @Environment(\.dismiss) private var dismiss
     @State private var cleanup = Cleanup()
+    @State private var strip: PhotoStrip?
+    @State private var manualCuts: [Range<Int>]?
+    @State private var joining = false
     @State private var result: UIImage?
     @State private var skipped = 0
     @State private var working = true
@@ -61,9 +66,12 @@ struct Editor: View {
                         .shadow(color: .black.opacity(0.09), radius: 6, y: 3)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(Color.page)
-                    if skipped > 0 {
+                    if let strip, strip.duplicates > 0 {
+                        Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if skipped > 0 && manualCuts == nil {
                         if case .photos = source {
-                            Text("有 \(skipped) 处按原图直接拼接，已保留重复内容。")
+                            Text("有 \(skipped) 处未识别重叠，可点「接缝」手动调整。")
                                 .font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("有 \(skipped) 帧未匹配，请检查首尾及接缝。").font(.caption).foregroundStyle(.orange)
@@ -80,7 +88,7 @@ struct Editor: View {
                 }
                 if let result, !working {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        if zoom > 1 {
+                        if zoom > 1 && tool != .crop {
                             Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
                         }
                         Button("复制", systemImage: "doc.on.doc") {
@@ -94,67 +102,104 @@ struct Editor: View {
         }
         .tint(.lagoon)
         .task(id: cleanup) { await render() }
-        .confirmationDialog("关闭后清除本次临时素材和编辑，已保存的图片不受影响。", isPresented: $confirm, titleVisibility: .visible) {
+        .confirmationDialog(
+            "关闭后清除本次临时素材和编辑，已保存的图片不受影响。", isPresented: $confirm, titleVisibility: .visible
+        ) {
             Button("关闭并清除", role: .destructive) { dismiss() }
+        }
+        .fullScreenCover(isPresented: $joining) {
+            if let strip {
+                JoinEditor(
+                    strip: strip, cuts: manualCuts ?? strip.automatic,
+                    hasEdits: top > 0 || bottom > 0 || !marks.isEmpty || !redo.isEmpty
+                ) { cuts, image in
+                    guard cuts != (manualCuts ?? strip.automatic) else { return }
+                    manualCuts = cuts == strip.automatic ? nil : cuts
+                    result = image
+                    top = 0
+                    bottom = 0
+                    marks = []
+                    redo = []
+                    tool = nil
+                    zoom = 1
+                }
+            }
         }
         .sheet(isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } })) {
             if let share { ShareSheet(image: share) }
         }
-        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })) {
+        .alert(
+            message ?? "", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })
+        ) {
             Button("好") {}
         }
     }
 
     private func preview(_ image: UIImage) -> some View {
         GeometryReader { proxy in
-            let width = proxy.size.width * min(4, max(1, zoom * pinch))
+            let cropping = tool == .crop
+            let ratio = image.size.width / image.size.height
+            let fit = min(proxy.size.width, max(1, proxy.size.height - 52) * ratio)
+            let width = cropping ? fit : proxy.size.width * min(max(4, ratio * 2), max(1, zoom * pinch))
             let height = width * image.size.height / image.size.width
             let drawing = tool == .hide || tool == .outline
-            ScrollView([.horizontal, .vertical]) {
-                Image(uiImage: image).resizable().frame(width: width, height: height)
-                    .overlay {
-                        Canvas { context, _ in
-                            for mark in marks + (draft.map { [Mark(rect: $0, hide: tool == .hide)] } ?? []) {
-                                let path = Path(mark.rect.applying(.init(scaleX: width, y: height)))
-                                if mark.hide {
-                                    context.fill(path, with: .color(.black))
-                                } else {
-                                    context.stroke(path, with: .color(.red), lineWidth: width / 120)
-                                }
+            let content = Image(uiImage: image).resizable().frame(width: width, height: height)
+                .overlay {
+                    Canvas { context, _ in
+                        for mark in marks + (draft.map { [Mark(rect: $0, hide: tool == .hide)] } ?? []) {
+                            let path = Path(mark.rect.applying(.init(scaleX: width, y: height)))
+                            if mark.hide {
+                                context.fill(path, with: .color(.black))
+                            } else {
+                                context.stroke(path, with: .color(.red), lineWidth: width / 120)
                             }
-                            for (y, h) in [(0.0, top), (1 - bottom, bottom)] {
-                                context.fill(
-                                    Path(CGRect(x: 0, y: height * y, width: width, height: height * h)),
-                                    with: .color(.black.opacity(0.72)))
-                            }
-                        }.allowsHitTesting(false)
-                    }
-                    .overlay {
-                        if drawing {
-                            Color.clear.contentShape(Rectangle()).gesture(
-                                DragGesture(minimumDistance: 2)
-                                    .onChanged { value in
-                                        let a = value.startLocation
-                                        let b = value.location
-                                        draft = CGRect(
-                                            x: a.x / width, y: a.y / height, width: (b.x - a.x) / width,
-                                            height: (b.y - a.y) / height
-                                        )
-                                        .standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-                                    }
-                                    .onEnded { _ in
-                                        if let draft, !draft.isEmpty {
-                                            marks.append(Mark(rect: draft, hide: tool == .hide))
-                                            redo = []
-                                        }
-                                        draft = nil
-                                    })
                         }
+                        for (y, h) in [(0.0, top), (1 - bottom, bottom)] {
+                            context.fill(
+                                Path(CGRect(x: 0, y: height * y, width: width, height: height * h)),
+                                with: .color(.black.opacity(0.72)))
+                        }
+                    }.allowsHitTesting(false)
+                }
+                .overlay {
+                    if drawing {
+                        Color.clear.contentShape(Rectangle()).gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    let a = value.startLocation
+                                    let b = value.location
+                                    draft = CGRect(
+                                        x: a.x / width, y: a.y / height, width: (b.x - a.x) / width,
+                                        height: (b.y - a.y) / height
+                                    )
+                                    .standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                                }
+                                .onEnded { _ in
+                                    if let draft, !draft.isEmpty {
+                                        marks.append(Mark(rect: draft, hide: tool == .hide))
+                                        redo = []
+                                    }
+                                    draft = nil
+                                })
                     }
-            }.scrollDisabled(drawing)
+                }
+            if cropping {
+                ZStack {
+                    content
+                    CropHandles(height: height, top: $top, bottom: $bottom)
+                }
+                .frame(width: proxy.size.width, height: height)
+                .coordinateSpace(name: "cropArea")
+                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            } else {
+                ScrollView([.horizontal, .vertical]) {
+                    content.frame(minHeight: proxy.size.height)
+                }
+                .scrollDisabled(drawing)
                 .simultaneousGesture(
                     MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-                        .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
+                        .onEnded { zoom = min(max(4, ratio * 2), max(1, zoom * $0.magnification)) })
+            }
         }.background(Color(uiColor: .secondarySystemBackground))
     }
 
@@ -166,8 +211,12 @@ struct Editor: View {
                     .transition(.opacity)
             }
             HStack(spacing: 4) {
-                ForEach(Tool.allCases, id: \.self) { item in
+                ForEach(Tool.allCases.filter { $0 != .join || (strip?.images.count ?? 0) > 1 }, id: \.self) { item in
                     Button {
+                        if item == .join {
+                            joining = true
+                            return
+                        }
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                             draft = nil
                             tool = tool == item ? nil : item
@@ -180,7 +229,8 @@ struct Editor: View {
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .foregroundStyle(tool == item ? Color.lagoon : Color.secondary)
                         .background(
-                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14))
+                            Color.lagoon.opacity(tool == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 14)
+                        )
                         .contentShape(Rectangle())
                     }
                     .accessibilityAddTraits(tool == item ? .isSelected : [])
@@ -201,9 +251,11 @@ struct Editor: View {
     @ViewBuilder
     private func options(for tool: Tool) -> some View {
         switch tool {
+        case .join:
+            EmptyView()
         case .clean:
             VStack(spacing: 4) {
-                if case .photos(let images) = source, skipped == images.count - 1 {
+                if let strip, !strip.vertical || skipped == strip.images.count - 1 {
                     Toggle("底部指示条", isOn: $cleanup.homeIndicator)
                     Text("仅修复纯色背景上的底部指示条。").font(.caption).foregroundStyle(.secondary)
                 } else {
@@ -217,16 +269,8 @@ struct Editor: View {
             }
         case .crop:
             HStack {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("顶部")
-                        Slider(value: $top, in: 0...max(0.01, 0.98 - bottom)).accessibilityLabel("顶部")
-                    }
-                    HStack {
-                        Text("底部")
-                        Slider(value: $bottom, in: 0...max(0.01, 0.98 - top)).accessibilityLabel("底部")
-                    }
-                }
+                Text("拖动剪刀裁剪上下边缘").font(.caption)
+                Spacer()
                 Button("重置裁剪") {
                     top = 0
                     bottom = 0
@@ -254,10 +298,19 @@ struct Editor: View {
         failed = nil
         result = nil
         do {
-            let (image, count) = try await source.render(cleanup)
-            try Task.checkCancellation()
-            result = UIImage(cgImage: image)
-            skipped = count
+            if case .photos(let inputs, let direction) = source {
+                let prepared = try await PhotoStrip.prepare(inputs, direction: direction, cleanup: cleanup)
+                let image = try await prepared.compose(manualCuts ?? prepared.automatic)
+                try Task.checkCancellation()
+                strip = prepared
+                result = UIImage(cgImage: image)
+                skipped = prepared.unmatched
+            } else {
+                let (image, count) = try await source.render(cleanup)
+                try Task.checkCancellation()
+                result = UIImage(cgImage: image)
+                skipped = count
+            }
         } catch {
             if Task.isCancelled { return }
             failed = error.localizedDescription
@@ -300,7 +353,7 @@ struct Editor: View {
             return
         }
         do {
-            try await PHPhotoLibrary.shared().performChanges {
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
                 PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
             }
             message = "已保存到相册"

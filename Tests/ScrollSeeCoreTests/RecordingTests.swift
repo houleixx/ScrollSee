@@ -154,21 +154,20 @@
         let first = try encoded(screenshot(0))
         let second = shift == 0 ? first : try encoded(screenshot(shift))
         let (result, direct) = try await Source.photos([first, second]).render(Cleanup())
-        #expect(result.height == (shift == 0 ? 1688 : 844 + shift))
-        #expect(direct == (shift == 0 ? 1 : 0))
+        #expect(result.height == 844 + shift)
+        #expect(direct == 0)
     }
     @Test func duplicateBetweenOverlaps() async throws {
         let input = try [0, 210, 210, 410].map { try encoded(screenshot($0)) }
         let (result, direct) = try await Source.photos(input).render(Cleanup())
-        #expect(result.height == 844 * 2 + 410)
-        #expect(direct == 1)
+        #expect(result.height == 844 + 410)
+        #expect(direct == 0)
     }
     @Test func fullSelectionOfDuplicates() async throws {
         let photo = try encoded(screenshot(0), scale: 2)
         let (result, direct) = try await Source.photos(Array(repeating: photo, count: 12)).render(Cleanup())
-        #expect(result.height <= 16000)
-        #expect(result.height % 12 == 0)
-        #expect(direct == 11)
+        #expect(result.height == 1688)
+        #expect(direct == 0)
     }
     @Test(arguments: [false, true], [false, true])
     func homeIndicatorCleanup(dark: Bool, enabled: Bool) async throws {
@@ -191,10 +190,38 @@
         let data = try encoded(original)
         let (out, _) = try await Source.photos([data, data]).render(Cleanup(homeIndicator: enabled))
         let frame = try Frame(out)
-        for y in [833, 1677] {
-            #expect(frame.gray(195, y) == (dark == enabled ? 0 : 255))
+        #expect(frame.gray(195, 833) == (dark == enabled ? 0 : 255))
+        #expect(out.height == 844)
+    }
+
+    @Test func horizontalOrderAndManualEdges() throws {
+        let a = try encoded(screenshot(0))
+        let b = try encoded(screenshot(310), scale: 2)
+        let strip = try PhotoStrip([a, b, a], direction: .horizontal, cleanup: Cleanup())
+        let original = try strip.image()
+        #expect(original.width == 1170)
+        #expect(original.height == 844)
+        let result = try Frame(strip.image([0..<300, 20..<360, 10..<390]))
+        #expect(result.width == 1020)
+        let second = try Frame(strip.images[1])
+        for y in 0..<844 {
+            #expect(result.gray(312, y) == second.gray(32, y))
         }
-        #expect(out.height == 1688)
+        #expect(throws: StitchError.size) { try strip.image([0..<400, 0..<100, 0..<390]) }
+    }
+
+    @Test func verticalManualEdges() throws {
+        let data = try [0, 210, 430].map { try encoded(screenshot($0)) }
+        let strip = try PhotoStrip(data, direction: .vertical, cleanup: Cleanup())
+        #expect(try strip.image().height == 1274)
+        var cuts = strip.automatic
+        cuts[0] = 0..<430
+        cuts[1] = 210..<cuts[1].upperBound
+        let result = try Frame(strip.image(cuts))
+        #expect(result.height == 1284)
+        let next = try Frame(strip.images[1])
+        #expect(result.pixels[430*390..<431*390].elementsEqual(next.pixels[210*390..<211*390]))
+        #expect(throws: StitchError.size) { try strip.image([]) }
     }
 
     @Test func protectsFooterContent() throws {

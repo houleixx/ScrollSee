@@ -1,0 +1,146 @@
+import Foundation
+import ImageIO
+
+enum JoinDirection: Sendable {
+    case vertical, horizontal
+}
+
+struct PhotoStrip: Sendable {
+    let direction: JoinDirection
+    let images: [CGImage]
+    let automatic: [Range<Int>]
+    let unmatched: Int
+    let duplicates: Int
+    var vertical: Bool { direction == .vertical }
+
+    @concurrent static func prepare(_ data: [Data], direction: JoinDirection, cleanup: Cleanup)
+        async throws -> Self
+    {
+        try Self(data, direction: direction, cleanup: cleanup)
+    }
+
+    init(_ data: [Data], direction: JoinDirection, cleanup: Cleanup) throws {
+        self.direction = direction
+        let vertical = direction == .vertical
+        var seen = Set<Data>()
+        let inputs = vertical ? data.filter { seen.insert($0).inserted } : data
+        guard !inputs.isEmpty else { throw StitchError.unreadable }
+
+        // Budget for fully reopened seams, even when automatic overlap is large.
+        let sources = try inputs.map { bytes -> (CGImageSource, Double, Double) in
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+                let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                let w = info[kCGImagePropertyPixelWidth] as? Int,
+                let h = info[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0
+            else { throw StitchError.unreadable }
+            let rotated = (5...8).contains(info[kCGImagePropertyOrientation] as? Int ?? 1)
+            let cross = Double(vertical != rotated ? w : h)
+            let ratio = Double(vertical != rotated ? h : w) / cross
+            return (source, min(cross, 2000 / max(1, ratio)), ratio)
+        }
+        let extent = sources.reduce(0.0) { $0 + $1.2 }
+        let side = Int(min(sources.map { $0.1 }.min()!, 15980 / extent, sqrt(13_980_000 / extent)))
+        guard side >= (vertical ? 64 : 16) else { throw StitchError.size }
+
+        var frames = [Frame]()
+        var ranges = [Range<Int>]()
+        var missing = 0
+        var previousPixels = [UInt32]()
+        var previousSignature = [Int]()
+        var previousMasks = [CGRect]()
+        for (source, _, ratio) in sources {
+            try Task.checkCancellation()
+            let length = Int((Double(side) * ratio).rounded())
+            var frame = try autoreleasepool {
+                guard
+                    let image = CGImageSourceCreateThumbnailAtIndex(
+                        source, 0,
+                        [
+                            kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceCreateThumbnailWithTransform: true,
+                            kCGImageSourceThumbnailMaxPixelSize: min(2000, max(side, length)),
+                        ] as CFDictionary)
+                else { throw StitchError.unreadable }
+                return try Frame(
+                    image, targetWidth: vertical ? side : length, targetHeight: vertical ? length : side)
+            }
+            // Compare before cleanup so toggling a repair never invalidates manual seam indices.
+            if vertical {
+                if frame.pixels == previousPixels { continue }
+                previousPixels = frame.pixels
+            }
+            if cleanup.homeIndicator { frame.removeHomeIndicator() }
+            var start = 0
+            if vertical {
+                let signature = frame.signature
+                let masks = frame.overlays(cleanup)
+                if let old = frames.last {
+                    let i = frames.count - 1
+                    if let dy = Stitcher.offset(
+                        previousSignature, signature, oldHeight: old.height, newHeight: length),
+                        dy + length > old.height, (old.height + dy) / 2 > ranges[i].lowerBound
+                    {
+                        let seam = (old.height + dy) / 2
+                        ranges[i] = ranges[i].lowerBound..<seam
+                        start = seam - dy
+                        Stitcher.repair(old, frame, masks: previousMasks, newMasks: masks, dy: dy) {
+                            first, index, pixel in
+                            if first { frames[i].pixels[index] = pixel } else { frame.pixels[index] = pixel }
+                        }
+                    } else {
+                        missing += 1
+                    }
+                }
+                previousSignature = signature
+                previousMasks = masks
+            }
+            ranges.append(start..<length)
+            frames.append(frame)
+        }
+        images = try frames.map { try Stitcher.image($0.pixels, width: $0.width) }
+        automatic = ranges
+        unmatched = missing
+        duplicates = data.count - frames.count
+    }
+
+    @concurrent func compose(_ cuts: [Range<Int>]) async throws -> CGImage {
+        try image(cuts)
+    }
+
+    func image(_ cuts: [Range<Int>]? = nil) throws -> CGImage {
+        let ranges = cuts ?? automatic
+        guard ranges.count == images.count else { throw StitchError.size }
+        for (image, range) in zip(images, ranges) {
+            guard range.lowerBound >= 0, !range.isEmpty,
+                range.upperBound <= (vertical ? image.height : image.width)
+            else { throw StitchError.size }
+        }
+        let length = ranges.reduce(0) { $0 + $1.count }
+        let width = vertical ? images[0].width : length
+        let height = vertical ? length : images[0].height
+        guard max(width, height) <= 16000, width * height <= 14_000_000 else { throw StitchError.limit }
+        guard
+            let ctx = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw StitchError.unreadable }
+        var cursor = 0
+        for (image, range) in zip(images, ranges) {
+            try Task.checkCancellation()
+            let rect =
+                vertical
+                ? CGRect(x: 0, y: range.lowerBound, width: width, height: range.count)
+                : CGRect(x: range.lowerBound, y: 0, width: range.count, height: height)
+            guard let part = image.cropping(to: rect) else { throw StitchError.size }
+            ctx.draw(
+                part,
+                in: CGRect(
+                    x: vertical ? 0 : cursor, y: vertical ? height - cursor - range.count : 0,
+                    width: part.width, height: part.height))
+            cursor += range.count
+        }
+        guard let result = ctx.makeImage() else { throw StitchError.unreadable }
+        return result
+    }
+}

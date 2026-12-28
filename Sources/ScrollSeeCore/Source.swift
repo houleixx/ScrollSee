@@ -3,7 +3,7 @@ import CoreImage
 import ImageIO
 
 enum Source: Sendable {
-    case photos([Data])
+    case photos([Data], direction: JoinDirection = .vertical)
     case recording(URL)
     case movie(URL)
 
@@ -12,18 +12,6 @@ enum Source: Sendable {
         case .photos: break
         case .movie(let url), .recording(let url): try? FileManager.default.removeItem(at: url)
         }
-    }
-
-    // Read oriented dimensions without keeping all the decoded images in memory.
-    private func photoWidth(_ data: Data) throws -> Int {
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-            let w = properties[kCGImagePropertyPixelWidth] as? Int,
-            let h = properties[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0
-        else { throw StitchError.unreadable }
-        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
-        let width = (5...8).contains(orientation) ? h : w
-        return Int((Double(width) * min(1, 2000 / Double(max(w, h)))).rounded())
     }
 
     @concurrent func render(_ options: Cleanup) async throws -> (CGImage, Int) {
@@ -50,12 +38,12 @@ enum Source: Sendable {
                 }
             }
         }
-        func prepare(_ image: CGImage, width: Int? = nil) throws -> Frame {
-            var frame = try Frame(image, targetWidth: width)
+        func prepare(_ image: CGImage) throws -> Frame {
+            var frame = try Frame(image)
             if options.homeIndicator { frame.removeHomeIndicator() }
             return frame
         }
-        func decode(_ data: Data, width: Int? = nil) throws -> Frame {
+        func decode(_ data: Data) throws -> Frame {
             guard let src = CGImageSourceCreateWithData(data as CFData, nil),
                 let image = CGImageSourceCreateThumbnailAtIndex(
                     src, 0,
@@ -65,29 +53,12 @@ enum Source: Sendable {
                         kCGImageSourceThumbnailMaxPixelSize: 2000,
                     ] as CFDictionary)
             else { throw StitchError.unreadable }
-            return try prepare(image, width: width)
+            return try prepare(image)
         }
         switch self {
-        case .photos(let images):
-            guard let width = try images.map(photoWidth).min() else { throw StitchError.unreadable }
-            func join(at width: Int) throws -> (CGImage, Int) {
-                var photos = Stitcher(options)
-                for data in images {
-                    try Task.checkCancellation()
-                    try autoreleasepool { try photos.appendPhoto(decode(data, width: width)) }
-                }
-                return (try photos.image(), photos.skipped)
-            }
-            do {
-                return try join(at: width)
-            } catch StitchError.limit {
-                // Preserve every selected photo when a long stack exceeds the canvas budget.
-                let rows = images.count * 2000
-                let scale = min(15980 / Double(rows), sqrt(13_980_000 / Double(rows * width)))
-                let smaller = Int(Double(width) * scale)
-                guard smaller >= 64, smaller < width else { throw StitchError.limit }
-                return try join(at: smaller)
-            }
+        case .photos(let data, let direction):
+            let strip = try PhotoStrip(data, direction: direction, cleanup: options)
+            return (try strip.image(), strip.unmatched)
         case .recording(let directory):
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
