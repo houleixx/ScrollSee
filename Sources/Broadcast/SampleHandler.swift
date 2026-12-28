@@ -8,8 +8,26 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var directory: URL?
     private var last = -Double.infinity
     private var count = 0
+    private var motion = CaptureMotion()
+    private let gray = CGColorSpaceCreateDeviceGray()
+
+    private func shouldWrite(_ frame: CIImage, at time: Double) -> Bool {
+        let w = CaptureMotion.width
+        let h = CaptureMotion.height
+        let scaled = frame.transformed(by: CGAffineTransform(
+            scaleX: CGFloat(w) / frame.extent.width, y: CGFloat(h) / frame.extent.height))
+        var sample = [UInt8](repeating: 0, count: w * h)
+        sample.withUnsafeMutableBytes { bytes in
+            context.render(scaled, toBitmap: bytes.baseAddress!, rowBytes: w,
+                bounds: CGRect(x: 0, y: 0, width: w, height: h), format: .L8, colorSpace: gray)
+        }
+        return motion.shouldWrite(sample, at: time)
+    }
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        count = 0
+        last = -.infinity
+        motion = CaptureMotion()
         guard let root = Inbox.root else { return fail("请检查 ScrollSee 的 App Group 配置") }
         let url = root.appendingPathComponent("\(Date().timeIntervalSince1970).pending")
         do {
@@ -27,13 +45,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        guard time - last >= 0.19 else { return }
+        guard time.isFinite, time < last || time - last >= 0.19 else { return }
         last = time
+        let frame = CIImage(cvPixelBuffer: buffer)
+        guard shouldWrite(frame, at: time) else { return }
         if count >= 300 {
             broadcastFinished()
             return fail("已达到单次采集上限，请返回 ScrollSee 查看")
         }
-        let frame = CIImage(cvPixelBuffer: buffer)
         let scale = min(1, 900 / frame.extent.width)
         let url = directory.appendingPathComponent(String(format: "%04d.jpg", count))
         do {

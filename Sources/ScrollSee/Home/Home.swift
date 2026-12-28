@@ -3,9 +3,12 @@ import SwiftUI
 import UserNotifications
 
 struct Home: View {
+    @ObservedObject var notifications: CaptureNotifications
     @Environment(\.scenePhase) private var phase
     @State private var selection = [PhotosPickerItem]()
-    @State private var chooseDirection = false
+    @State private var pendingPhotos = [Data]()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var chooseDirection: Bool { !pendingPhotos.isEmpty }
     @State private var video: PhotosPickerItem?
     @State private var sessions = [URL]()
     @State private var source: Source?
@@ -31,12 +34,7 @@ struct Home: View {
                         }.accessibilityLabel("使用教程")
                         if !notified {
                             Button {
-                                Task {
-                                    notified =
-                                        (try? await UNUserNotificationCenter.current()
-                                            .requestAuthorization(options: [.alert])) == true
-                                    if !notified { error = "请在系统设置中允许 ScrollSee 通知，或直接返回应用查看。" }
-                                }
+                                Task { await checkNotifications(fromButton: true) }
                             } label: {
                                 Image(systemName: "bell.badge").font(.title3)
                                     .frame(width: 44, height: 44).background(.background, in: Circle())
@@ -100,25 +98,47 @@ struct Home: View {
                 }
             }
         }
+        .accessibilityHidden(chooseDirection)
+        .overlay(alignment: .bottom) {
+            if chooseDirection {
+                ZStack(alignment: .bottom) {
+                    Color.black.opacity(0.38).ignoresSafeArea()
+                        .onTapGesture { pendingPhotos = [] }
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                    JoinPicker(inputs: pendingPhotos) { direction in
+                        let photos = pendingPhotos
+                        pendingPhotos = []
+                        if let direction { open(.photos(photos, direction: direction)) }
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: chooseDirection)
         .tint(.lagoon)
-        .task {
-            Inbox.removeAbandonedCaptures()
-            refresh()
-            notified =
-                await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized
+        .task { Inbox.removeAbandonedCaptures() }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            await checkNotifications()
+            // A notification tap may reach the delegate just after activation.
+            try? await Task.sleep(for: .milliseconds(250))
+            while !Task.isCancelled {
+                if !showing && !loading && !tutorial && !chooseDirection {
+                    refresh()
+                }
+                // The extension can finish after Home becomes active, even without notification permission.
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .onChange(of: notifications.requestedCapture) {
+            if phase == .active, notifications.requestedCapture != nil { refresh() }
         }
         .fullScreenCover(isPresented: $tutorial, onDismiss: refresh) {
             Tutorial { tutorial = false }
         }
-        .onChange(of: phase) { if phase == .active { refresh() } }
         .onChange(of: selection) {
-            if selection.count > 1 { chooseDirection = true }
-            else if selection.count == 1 { importPhotos(.vertical) }
-        }
-        .confirmationDialog("按选择顺序拼接，预览时可调整接缝", isPresented: $chooseDirection, titleVisibility: .visible) {
-            Button("上下拼接 · 自动去重") { importPhotos(.vertical) }
-            Button("左右拼接") { importPhotos(.horizontal) }
-            Button("取消", role: .cancel) { selection = [] }
+            if !selection.isEmpty { importPhotos() }
         }
         .onChange(of: video) {
             guard let video else { return }
@@ -166,7 +186,7 @@ struct Home: View {
         }.padding().contentShape(Rectangle())
     }
 
-    private func importPhotos(_ direction: JoinDirection) {
+    private func importPhotos() {
         let items = selection
         load {
             var data = [Data]()
@@ -176,7 +196,7 @@ struct Home: View {
                 }
                 data.append(bytes)
             }
-            return .photos(data, direction: direction)
+            return .photos(data)
         }
     }
 
@@ -188,7 +208,14 @@ struct Home: View {
                 video = nil
                 loading = false
             }
-            do { open(try await action()) } catch { self.error = error.localizedDescription }
+            do {
+                let input = try await action()
+                if case .photos(let data, _) = input, data.count > 1 {
+                    pendingPhotos = data
+                } else {
+                    open(input)
+                }
+            } catch { self.error = error.localizedDescription }
         }
     }
 
@@ -202,9 +229,37 @@ struct Home: View {
         showing = true
     }
 
+    private func checkNotifications(fromButton: Bool = false) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            notified = (try? await center.requestAuthorization(options: [.alert])) == true
+        } else {
+            notified = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
+            if fromButton && !notified, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                await UIApplication.shared.open(url)
+            }
+        }
+    }
+
     private func refresh() {
-        sessions = Inbox.sessions("ready")
-        if !tutorial, !loading, !showing, !chooseDirection, let newest = sessions.last, seen.insert(newest).inserted {
+        let ready = Inbox.sessions("ready")
+        if ready != sessions { sessions = ready }
+        guard !tutorial, !loading, !chooseDirection else { return }
+        if let id = notifications.requestedCapture {
+            let requested = ready.first { $0.deletingPathExtension().lastPathComponent + ".pending" == id }
+            if showing {
+                if case .recording(let current) = source, current == requested { notifications.requestedCapture = nil }
+                return
+            }
+            notifications.requestedCapture = nil
+            if let requested {
+                seen.insert(requested)
+                open(.recording(requested))
+                return
+            }
+        }
+        if !showing, let newest = ready.last, seen.insert(newest).inserted {
             open(.recording(newest))
         }
     }

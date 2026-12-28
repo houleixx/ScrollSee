@@ -103,3 +103,37 @@ func stitchWithFixedBars(shift: Int) throws {
     #expect(stitch.matches == 0)
     #expect(stitch.skipped == 1)
 }
+
+@Test(arguments: [false, true], [false, true])
+func translucentDotWithShadow(right: Bool, dark: Bool) throws {
+    let x = right ? 217 : 22
+    func page(_ shift: Int, dot: Bool) throws -> Frame {
+        var frame = try sample(shift)
+        let background: UInt32 = dark ? 0x00242424 : 0x00ffffff
+        let center: UInt32 = dark ? 0x00747474 : 0x00eeeeee
+        let ring: UInt32 = dark ? 0x00434343 : 0x00d3d3d3
+        for y in 0..<480 {
+            for col in (x - 22)...(x + 22) {
+                let dx = col - x, dy = y - 224
+                let p = y * 240 + col
+                frame.pixels[p] = (y + shift) % 35 == 0 ? 0x00777777 : background
+                if dot {
+                    if dx * dx + dy * dy <= 22 * 22 { frame.pixels[p] = 0x00838383 }
+                    if dx * dx + dy * dy <= 18 * 18 { frame.pixels[p] = ring }
+                    if dx * dx + dy * dy <= 11 * 11 { frame.pixels[p] = center }
+                }
+            }
+        }
+        return frame
+    }
+    var stitch = Stitcher(Cleanup(bar: false))
+    try stitch.append(page(0, dot: true))
+    try stitch.append(page(96, dot: true))
+    let clean = try Frame(stitch.image())
+    let expected = try page(0, dot: false)
+    for y in 202...246 {
+        let start = y * 240 + x - 22
+        #expect(clean.pixels[start..<(start+45)].map { $0 & 0xffffff } == expected.pixels[start..<(start+45)].map { $0 & 0xffffff })
+    }
+    #expect(clean.gray(x, 320) == expected.gray(x, 320))
+}

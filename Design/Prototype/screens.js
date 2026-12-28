@@ -35,7 +35,7 @@ function service(){
 function guide(n){
  let k=flows[n-1];return `<header>${logo(34)}<strong>ScrollSee</strong>${b(4,'跳过','muted')}</header>
  <div class="poster p${n}">${n===1?cc()+'<div class="hand">'+icon('Hand',51)+'</div>':n===2?service():'<div class="sheetpic">'+mini(0)+'</div><div class="arrow">'+icon('ArrowUp',48)+icon('Hand',38)+'</div>'}</div>
- <div class="guideText"><div class="kicker">使用教程　0${n} / 03</div><h1>${['','长按屏幕录制','选择 ScrollSee','慢慢向上滑动'][n]}</h1><p>${['','打开要截取的页面，从右上角下拉控制中心。长按屏幕录制按钮。','勾选 ScrollSee，轻点「开始直播」。在倒计时结束前收起控制中心。','保持竖屏，沿一个方向慢慢滑动。到达末尾后，轻点顶部红色标记并停止。'][n]}</p><small>${['','没找到？先在控制中心添加「屏幕录制」。','画面仅在本机处理，不录音。请先隐藏敏感信息。','返回应用或轻点通知，即可查看长截图。'][n]}</small></div>
+ <div class="guideText"><div class="kicker">使用教程　0${n} / 03</div><h1>${['','长按屏幕录制','选择 ScrollSee','慢慢向上滑动'][n]}</h1><p>${['','打开要截取的页面，从右上角下拉控制中心。长按屏幕录制按钮。','勾选 ScrollSee，轻点「开始直播」。在倒计时结束前收起控制中心。','静止 2 秒后暂停采集，继续滚动自动恢复。完成后点顶部红色录制标记停止。'][n]}</p><small>${['','没找到？先在控制中心添加「屏幕录制」。','画面仅在本机处理，不录音。请先隐藏敏感信息。','返回应用或轻点通知，即可查看长截图。'][n]}</small></div>
  <div class="guideFoot"><div class="dots">${[1,2,3].map(x=>b(x,'',n===x?'on':'')).join('')}</div><div class="flex">${n>1?round(n-1,'ArrowLeft'):''}${cta(n+1,n===3?'开始使用':'下一步 '+icon('ArrowRight',18))}</div></div>`
 }
 function row(n,i,t,d){return b(n,'<i class="badge">'+icon(i,23)+'</i><div><b>'+t+'</b><small>'+d+'</small></div>'+icon('ChevronRight',18),'row')}
@@ -45,7 +45,7 @@ function home(pending=false,allowed=false){
  ${b(8,recDot+'开始录制','start')}<div class="sheetpic">${mini(0)}</div><div class="laser"></div></div>
  <h3>从相册导入</h3><div class="card">${row(16,'Images','拼接截图','按顺序选择，最多 12 张')}${row(17,'Film','导入录屏','选择 60 秒内的竖屏视频')}</div>
  ${pending?'<h3>待处理录制</h3><div class="card">'+['今天  09:40','昨天  18:26'].map((t,i)=>'<div class="session">'+b(19,mini(i)+'<b>'+t+'</b>')+round(15,'Trash2')+'</div>').join('')+'</div>':
- '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','开始直播，回到目标页面向上滑动。','停止录制，轻点通知或返回这里预览。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
+ '<h3>从控制中心开始</h3>'+['长按屏幕录制，选择 ScrollSee。','向上慢滑，静止 2 秒暂停，滚动自动恢复。','停止录制，轻点通知或返回这里预览。'].map((t,i)=>b([7,8,13][i],'<em>'+(i+1)+'</em>'+t,'step')).join('')}
  <div class="privacy">${icon('ShieldCheck',15)} 仅在本机处理，不录制声音</div></div>`
 }
 function library(video){
@@ -109,7 +109,10 @@ function joinPanel(horizontal){
  return nav('调整拼接',b(back,'取消'),b(back,'完成'))+'<div class="joinCount">接缝 1 / 1</div><div class="joinArea '+(horizontal?'across':'')+'">'+side(0)+side(1)+'</div><p class="tip">分别'+(horizontal?'左右':'上下')+'拖动两张图，让内容在绿线处衔接</p><button class="simple resetJoin">重置全部接缝</button>'
 }
 function render(n){
- if(n===49)return home()+dialog('选择拼接方向','按选择顺序拼接，预览时可调整接缝',[[50,'上下拼接 · 自动去重'],[52,'左右拼接'],[4,'取消']],'joinDialog')
+ if(n===49){
+   const choice=(id,title,detail,arrow)=>b(id,'<div class="pair">'+scene(0)+scene(1)+'</div><strong>'+icon(arrow,18)+title+'</strong><small>'+detail+'</small>','joinChoice')
+   return home()+'<div class="shade joinDialog"><div class="joinSheet"><div class="joinHeading"><div><h2>选择拼接方式</h2><small>已选 3 张 · 按选择顺序排列</small></div>'+round(4,'X')+'</div><div class="joinOptions">'+choice(50,'上下拼接','自动去除重叠','ArrowDown')+choice(52,'左右拼接','等高并排保留','ArrowRight')+'</div><small>'+icon('Hand',16)+' 拼接后可拖动图片微调接缝</small></div></div>'
+ }
  if(n===50||n===52)return editor(n)
  if(n===51||n===53)return joinPanel(n===53)
  if(n===54)return joinPanel(false)+dialog('调整接缝？','图片位置会改变，并清除现有裁剪和标记。',[[50,'清除编辑并应用','danger'],[51,'取消']])

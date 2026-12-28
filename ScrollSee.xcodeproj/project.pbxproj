@@ -11,6 +11,7 @@
 		202F3E0AC57461B467D041A9 /* CaptureCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459315E3D57F374AB85FAD71 /* CaptureCard.swift */; };
 		215B9DD4F0FFD91CCF93630A /* PhotoStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9857BDA0597BC6C44F9C158A /* PhotoStrip.swift */; };
 		348EBB9E7350B96FB616DF81 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E543EE4E9389E83CDC82C3 /* Inbox.swift */; };
+		39AD0B4D0ED990125F361E0F /* CaptureMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DAC4DC16E4F9449822404F1 /* CaptureMotion.swift */; };
 		412517961EDE66BF986CEAA8 /* Stitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408AA7258C9E198FBE9D1060 /* Stitcher.swift */; };
 		4405F2B22495F453DABD8D5F /* Movie.swift in Sources */ = {isa = PBXBuildFile; fileRef = C146F8F673A074015694BA5C /* Movie.swift */; };
 		4C94D65A95FF99973304799D /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01DAAA9E0B00B6A0D0C95CD /* Editor.swift */; };
@@ -18,10 +19,12 @@
 		7100DE85AD61DA44F97E168C /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8027F327FB25FF1C6D0A914A /* SampleHandler.swift */; };
 		75623D0C08B14CB61789D87F /* JoinEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF56C905A849A0B6459B537 /* JoinEditor.swift */; };
 		797F3AC71921B0AF511BFFA4 /* ScrollSeeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9AF70212136777690BC0AAE /* ScrollSeeApp.swift */; };
+		9492D86AE4CB64C56174C36E /* JoinPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4687613A3AE67C1CD5D1AFC7 /* JoinPicker.swift */; };
 		9655E95D78961AB58B7121ED /* Frame.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB3656CC7E36CE87F3F62E35 /* Frame.swift */; };
 		984B3884C682341372C5ABEE /* TutorialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 790D9371973C2BE00668BB6E /* TutorialTests.swift */; };
 		A45014B2D754410EAAE12F2A /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7981F59CA04725D7E487F69 /* ShareSheet.swift */; };
 		A6C7AE3054940459A7BE1F71 /* CapturePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D3891B00E3DAA031AEF872D /* CapturePicker.swift */; };
+		B2D4004D5070AB03E38001B9 /* CaptureMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DAC4DC16E4F9449822404F1 /* CaptureMotion.swift */; };
 		B91EB78ACDB36D6BFFE83788 /* Broadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 353ECA7FE1A16DCB250E1917 /* Broadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DA65E9681086E56E2D7FD1BD /* CropHandles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88AD598D1BB67795FF5A0572 /* CropHandles.swift */; };
 		F028983ADE8FD7E919D98BD5 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B152AA88FA2A2C2B1E54AC5 /* Home.swift */; };
@@ -66,7 +69,9 @@
 		353ECA7FE1A16DCB250E1917 /* Broadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Broadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		408AA7258C9E198FBE9D1060 /* Stitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stitcher.swift; sourceTree = "<group>"; };
 		459315E3D57F374AB85FAD71 /* CaptureCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureCard.swift; sourceTree = "<group>"; };
+		4687613A3AE67C1CD5D1AFC7 /* JoinPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinPicker.swift; sourceTree = "<group>"; };
 		6CD28BD2B8C0D82BFDB00082 /* Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand.swift; sourceTree = "<group>"; };
+		6DAC4DC16E4F9449822404F1 /* CaptureMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureMotion.swift; sourceTree = "<group>"; };
 		6FF56C905A849A0B6459B537 /* JoinEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinEditor.swift; sourceTree = "<group>"; };
 		722E90A33B642E9142E3014D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		790D9371973C2BE00668BB6E /* TutorialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialTests.swift; sourceTree = "<group>"; };
@@ -110,6 +115,7 @@
 				459315E3D57F374AB85FAD71 /* CaptureCard.swift */,
 				2D3891B00E3DAA031AEF872D /* CapturePicker.swift */,
 				8B152AA88FA2A2C2B1E54AC5 /* Home.swift */,
+				4687613A3AE67C1CD5D1AFC7 /* JoinPicker.swift */,
 				C146F8F673A074015694BA5C /* Movie.swift */,
 				FED0EA25381423E19CB67E18 /* Tutorial.swift */,
 			);
@@ -138,6 +144,7 @@
 		6254E3564EDA7D11BD4A6F0F /* ScrollSeeCore */ = {
 			isa = PBXGroup;
 			children = (
+				6DAC4DC16E4F9449822404F1 /* CaptureMotion.swift */,
 				DB3656CC7E36CE87F3F62E35 /* Frame.swift */,
 				9857BDA0597BC6C44F9C158A /* PhotoStrip.swift */,
 				E2A0B887B3B52623F7D48741 /* Source.swift */,
@@ -302,6 +309,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				39AD0B4D0ED990125F361E0F /* CaptureMotion.swift in Sources */,
 				F250309A3A6C9050AA5DD7D5 /* Inbox.swift in Sources */,
 				7100DE85AD61DA44F97E168C /* SampleHandler.swift in Sources */,
 			);
@@ -313,6 +321,7 @@
 			files = (
 				0699EAD5AE99BCB6DC2E47FC /* Brand.swift in Sources */,
 				202F3E0AC57461B467D041A9 /* CaptureCard.swift in Sources */,
+				B2D4004D5070AB03E38001B9 /* CaptureMotion.swift in Sources */,
 				A6C7AE3054940459A7BE1F71 /* CapturePicker.swift in Sources */,
 				DA65E9681086E56E2D7FD1BD /* CropHandles.swift in Sources */,
 				4C94D65A95FF99973304799D /* Editor.swift in Sources */,
@@ -320,6 +329,7 @@
 				F028983ADE8FD7E919D98BD5 /* Home.swift in Sources */,
 				348EBB9E7350B96FB616DF81 /* Inbox.swift in Sources */,
 				75623D0C08B14CB61789D87F /* JoinEditor.swift in Sources */,
+				9492D86AE4CB64C56174C36E /* JoinPicker.swift in Sources */,
 				4405F2B22495F453DABD8D5F /* Movie.swift in Sources */,
 				215B9DD4F0FFD91CCF93630A /* PhotoStrip.swift in Sources */,
 				797F3AC71921B0AF511BFFA4 /* ScrollSeeApp.swift in Sources */,

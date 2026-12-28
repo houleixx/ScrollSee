@@ -38,7 +38,7 @@ targets:
   Broadcast:
     type: app-extension
     platform: iOS
-    sources: [Sources/Broadcast, Sources/Shared]
+    sources: [Sources/Broadcast, Sources/Shared, Sources/ScrollSeeCore/CaptureMotion.swift]
     settings:
       TARGETED_DEVICE_FAMILY: "1"
       PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Broadcast

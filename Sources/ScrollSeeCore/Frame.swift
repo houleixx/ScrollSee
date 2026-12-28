@@ -68,29 +68,42 @@ struct Frame {
                 }
             }
         }
-        if options.dot {
-            // AssistiveTouch-style bright centre surrounded by a dark ring.
-            for radius in stride(from: w / 12, through: w / 20, by: -max(1, w / 140)) {
-                let step = max(2, radius / 6)
-                let ring = (0..<12).map { i in
-                    let angle = Double(i) * .pi / 6
-                    return (Int(cos(angle) * Double(radius)), Int(sin(angle) * Double(radius)))
-                }
-                for x in stride(from: radius, to: w / 8, by: step).flatMap({ [$0, w - 1 - $0] }) {
-                    for y in stride(from: radius, to: h - radius, by: step) where gray(x, y) > 145 {
+        if options.dot, let dot = assistiveTouchMask() { masks.append(dot) }
+        return masks
+    }
+
+    // Relative luminance keeps the dimmed button visible on dark backgrounds.
+    // Sample around the whole centre, tolerating one noisy sector and a soft halo.
+    private func assistiveTouchMask() -> CGRect? {
+        let w = width, h = height
+        for radius in stride(from: w / 12, through: max(3, w / 23), by: -max(1, w / 165)) {
+            let step = max(1, radius / 6)
+            let ring = (0..<16).map { i in
+                let angle = Double(i) * .pi / 8
+                return (Int((cos(angle) * Double(radius)).rounded()), Int((sin(angle) * Double(radius)).rounded()))
+            }
+            for edge in stride(from: radius, through: w / 7, by: step) {
+                for x in [edge, w - 1 - edge] {
+                    for y in stride(from: radius, to: h - radius, by: step) {
                         let c = gray(x, y)
-                        if ring.allSatisfy({ dx, dy in
-                            c - gray(x + dx, y + dy) > 32 && abs(c - gray(x + dx / 3, y + dy / 3)) < 30
-                        }) {
-                            let side = radius * 3
-                            masks.append(CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side))
-                            return masks
+                        guard c >= 72, c - gray(x, y - radius) >= 16, c - gray(x, y + radius) >= 16 else { continue }
+                        let center = pixels[y * w + x]
+                        let r = Int(center & 255), g = Int((center >> 8) & 255), b = Int((center >> 16) & 255)
+                        guard max(r, g, b) - min(r, g, b) <= 44 else { continue }
+                        var hits = 0
+                        for (dx, dy) in ring {
+                            if c - gray(x + dx, y + dy) >= 16 && abs(c - gray(x + dx / 3, y + dy / 3)) < 25 {
+                                hits += 1
+                            }
                         }
+                        guard hits >= 15 else { continue }
+                        let pad = max(w / 11, radius * 8 / 5)
+                        return CGRect(x: x - pad, y: y - pad, width: 2 * pad + 1, height: 2 * pad + 1)
                     }
                 }
             }
         }
-        return masks
+        return nil
     }
 }
 
