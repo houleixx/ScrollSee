@@ -100,7 +100,8 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     func capture() async throws -> Data {
-        guard loaded, !loading, progress == nil, let url = webView.url else { throw CaptureFailure.noPage }
+        guard loaded, !loading, progress == nil else { throw CaptureFailure.noPage }
+        let url = webView.url
         let scroll = webView.scrollView
         let originalOffset = scroll.contentOffset
         let viewport = webView.bounds.size
@@ -289,16 +290,9 @@ struct WebCapture: View {
                     }
                 }
                 Divider()
-                if let progress = browser.progress {
-                    VStack(spacing: 6) {
-                        ProgressView(value: progress)
-                        HStack {
-                            Text(browser.stage).font(.subheadline)
-                            Spacer()
-                            Button("取消") { captureTask?.cancel() }
-                        }
-                    }.padding(14)
-                } else {
+                // Both footer states reserve the same space. Changing the
+                // viewport while the capture is running invalidates tile coordinates.
+                ZStack {
                     Button {
                         editing = false
                         captureTask = Task {
@@ -317,6 +311,21 @@ struct WebCapture: View {
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                         .disabled(!browser.loaded || browser.loading || captureTask != nil)
                         .padding(14)
+                        .opacity(browser.progress == nil ? 1 : 0)
+                        .allowsHitTesting(browser.progress == nil)
+                        .accessibilityHidden(browser.progress != nil)
+                    VStack(spacing: 6) {
+                        ProgressView(value: browser.progress ?? 0)
+                        HStack {
+                            Text(browser.stage.isEmpty ? "正在加载整页" : browser.stage)
+                                .font(.subheadline).lineLimit(1)
+                            Spacer()
+                            Button("取消") { captureTask?.cancel() }
+                        }
+                    }.padding(14)
+                        .opacity(browser.progress == nil ? 0 : 1)
+                        .allowsHitTesting(browser.progress != nil)
+                        .accessibilityHidden(browser.progress == nil)
                 }
             }
             .navigationTitle("网页截图").navigationBarTitleDisplayMode(.inline)

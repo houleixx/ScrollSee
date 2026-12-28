@@ -69,6 +69,7 @@ extension TutorialTests {
 extension TutorialTests {
     @MainActor
     func testWebCaptureAndFrames() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-webCaptureFixture"]
         app.launch()
@@ -86,7 +87,8 @@ extension TutorialTests {
         XCTAssertTrue(NSPredicate(format: "enabled == true").evaluate(with: capture)
             || XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: capture)], timeout: 15) == .completed)
         capture.tap()
-        XCTAssertTrue(app.navigationBars["长图预览"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.navigationBars["长图预览"].waitForExistence(timeout: 45),
+                      "网页截图未进入预览：\(app.debugDescription)")
         let frames = app.buttons["frameTool"]
         XCTAssertTrue(frames.waitForExistence(timeout: 10))
         frames.tap()
