@@ -27,7 +27,14 @@ for target, secret in [('ScrollSee', 'PROFILE_APP_BASE64'), ('Broadcast', 'PROFI
         src.write_bytes(data)
         result = subprocess.run(['security', 'cms', '-D', '-i', src], capture_output=True, check=True)
         profile = plistlib.loads(result.stdout)
-        identifier = str(uuid.UUID(profile['UUID'])).upper()
+        identifier = profile['UUID']
+        if str(uuid.UUID(identifier)) != identifier.lower():
+            sys.exit(f'Invalid UUID for {secret}.')
+        # Xcode resolves the profile specifier by its display name. Keep the
+        # original UUID spelling for installation and cleanup on the runner.
+        name = profile['Name']
+        if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_. -]*', name) or name in mapping.values():
+            sys.exit(f'Use a distinct simple profile name for {secret}.')
         ent = profile['Entitlements']
         app = ent['application-identifier']
         if (team not in profile['TeamIdentifier'] or app.partition('.')[2] != bundle
@@ -46,8 +53,8 @@ for target, secret in [('ScrollSee', 'PROFILE_APP_BASE64'), ('Broadcast', 'PROFI
         output.write(data)
     with (work / 'installed').open('a') as installed:
         print(identifier, file=installed)
-    settings.append(f'SCROLLSEE_PROFILE_{target} = {identifier}')
-    mapping[bundle] = identifier
+    settings.append(f'SCROLLSEE_PROFILE_{target} = {name}')
+    mapping[bundle] = name
 
 (work / 'Signing.xcconfig').write_text('\n'.join(settings) + '\n')
 options = dict(method='app-store-connect', destination='upload', signingStyle='manual',

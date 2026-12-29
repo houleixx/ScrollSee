@@ -54,7 +54,7 @@ diagnose() {
     python3 - "$1" <<'PYTHON'
 import pathlib, re, sys
 log = pathlib.Path(sys.argv[1]).read_text(errors='replace')
-terms = ('no profiles for', 'requires a provisioning profile', 'provisioning profile',
+terms = ('no profiles for', 'no profile for team', 'matching', 'not found', 'does not match', 'requires a provisioning profile', 'provisioning profile',
          'signing certificate', 'conflicting provisioning', 'private key', 'entitlement',
          'app groups', 'doesn’t include', 'doesn’t support', 'expired', 'team',
          'code signing', 'codesign', 'errsecinternalcomponent', 'bundle identifier',
