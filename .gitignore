@@ -43,6 +43,7 @@ DistributionSummary.plist
 /Config/Secrets.*
 /private_keys/
 /.signing/
+/Signing/
 /.secrets/
 
 # Local copies of signing exports, CI inputs and device diagnostics

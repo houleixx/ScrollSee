@@ -13,7 +13,7 @@
 - `Config/LocalSigning.xcconfig` 设置 `DEVELOPMENT_TEAM`、`APP_ID`、`GROUP_ID` 和 `CODE_SIGN_STYLE = Automatic`。如使用下面的本地权限文件，设置 `CODE_SIGN_ENTITLEMENTS = Config/LocalScrollSee.entitlements`。
 - `Config/LocalScrollSee.entitlements` 可从 `Config/ScrollSee.entitlements` 复制，确保共享组与 `GROUP_ID` 一致。
 
-若已在本地 `.signing/device/` 备份上述文件，配置丢失时可将它们复制回 `Config/`。该目录不随 Git 同步。不要把本地配置、私钥、描述文件或设备标识提交到仓库。
+若已在本地 `Signing/Device/` 备份上述文件，配置丢失时可将它们复制回 `Config/`。该目录不随 Git 同步。不要把本地配置、私钥、描述文件或设备标识提交到仓库。
 
 ## 测试
 
