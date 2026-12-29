@@ -99,6 +99,41 @@ extension TutorialTests {
         if !phone.isHittable { mint.swipeLeft() }
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         phone.tap()
+        for title in ["宽", "窄", "标准"] {
+            let choice = app.buttons[title]
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            XCTAssertTrue(choice.isHittable)
+            choice.tap()
+            XCTAssertTrue(choice.isSelected, "边框宽度选择应更新选中状态")
+        }
+        let notch = app.buttons["刘海屏"]
+        XCTAssertTrue(notch.waitForExistence(timeout: 5))
+        notch.tap()
+        XCTAssertTrue(notch.isSelected)
+        let island = app.buttons["灵动岛"]
+        XCTAssertTrue(island.waitForExistence(timeout: 5))
+        island.tap()
+        XCTAssertTrue(island.isSelected)
+        let watermark = app.buttons["watermarkTool"]
+        XCTAssertTrue(watermark.waitForExistence(timeout: 5))
+        let save = app.buttons["saveTool"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        for tool in [app.buttons["裁剪"], app.buttons["遮挡"], app.buttons["标注"], frames, watermark] {
+            XCTAssertTrue(tool.isHittable, "工具栏按钮应无需横向滚动即可点击")
+        }
+        XCTAssertTrue(save.isHittable)
+        XCTAssertGreaterThanOrEqual(save.frame.minX - watermark.frame.maxX, 8,
+                                     "水印与保存按钮需要保留独立间距")
+        watermark.tap()
+        let toggle = app.switches["watermarkEnabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        let field = app.textFields["watermarkText"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "开启水印后没有出现文字输入框：\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertEqual(field.value as? String, "ScrollSee")
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = "WebCapturePhoneFrame"
         image.lifetime = .keepAlways
