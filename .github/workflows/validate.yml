@@ -2,6 +2,12 @@ name: Validate ScrollSee
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: Upload to TestFlight after validation (main only)
+        required: true
+        type: boolean
+        default: false
   push:
     branches: [main]
 permissions:
@@ -57,3 +63,40 @@ jobs:
           path: ${{ runner.temp }}/scrollsee-ui.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  testflight:
+    name: TestFlight / archive and upload
+    needs: apple
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.upload_testflight))
+    runs-on: macos-latest
+    timeout-minutes: 45
+    environment: testflight
+    permissions:
+      contents: read
+    concurrency:
+      group: scrollsee-testflight
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select release toolchain
+        run: |
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+      - name: Archive ScrollSee and verify extensions
+        id: archive
+        env:
+          RELEASE_VERSION: ${{ vars.RELEASE_VERSION }}
+          APP_ID: ${{ secrets.APP_ID }}
+          GROUP_ID: ${{ secrets.GROUP_ID }}
+          DEVELOPMENT_TEAM: ${{ secrets.DEVELOPMENT_TEAM }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: bash Scripts/testflight.sh
+      - name: TestFlight upload accepted by Apple
+        if: steps.archive.outputs.uploaded == 'true'
+        run: echo 'Apple accepted the upload. Check processing in App Store Connect.' >> "$GITHUB_STEP_SUMMARY"
