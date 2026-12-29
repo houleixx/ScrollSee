@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Tutorial: View {
+    @Environment(\.colorScheme) private var scheme
     let finish: () -> Void
     @State private var page = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,8 +17,8 @@ struct Tutorial: View {
             "画面仅在本机处理，不录音。开始前请隐藏敏感信息。"
         ),
         (
-            "慢慢向上滑动", "滚动后停留 2 秒即完成采集。点红色标记结束系统录屏，再点通知查看长图。",
-            "返回 ScrollSee 或轻点完成通知，即可预览、编辑和保存长图。"
+            "慢慢向上滑动", "滑到想截的位置就可以停止，不用等通知。",
+            "结束后，轻点通知或返回 ScrollSee 查看长图。"
         ),
     ]
 
@@ -37,7 +38,7 @@ struct Tutorial: View {
                                 .frame(maxWidth: .infinity).frame(height: 238)
                                 .background(
                                     LinearGradient(
-                                        colors: [
+                                        colors: scheme == .dark ? Color.captureGradient : [
                                             Color(red: 0.015, green: 0.22, blue: 0.26),
                                             Color(red: 0, green: 0.62, blue: 0.54),
                                         ], startPoint: .bottomLeading, endPoint: .topTrailing)
@@ -50,7 +51,19 @@ struct Tutorial: View {
                             Text(item.0).font(.title.bold()).accessibilityAddTraits(.isHeader)
                                 .accessibilityFocused($focused)
                             Text(item.1).font(.body).lineSpacing(5)
-                            Text(item.2).font(.subheadline).foregroundStyle(.secondary).lineSpacing(4)
+                            if index == 2 {
+                                Label {
+                                    Text("点屏幕顶部的红色标记，手动结束直播。")
+                                        .multilineTextAlignment(.leading)
+                                } icon: {
+                                    Image(systemName: "record.circle").foregroundStyle(.red)
+                                }
+                                .font(.headline)
+                                .padding(12)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
+                                .accessibilityElement(children: .combine)
+                            }
+                            Text(item.2).font(.subheadline).foregroundStyle(Color.detailInk).lineSpacing(4)
                         }.multilineTextAlignment(.center).padding(.horizontal, 2)
                     }.scrollBounceBehavior(.basedOnSize).tag(index)
                 }
@@ -67,7 +80,7 @@ struct Tutorial: View {
                         change(-1)
                     } label: {
                         Image(systemName: "chevron.left").frame(width: 54, height: 54)
-                            .background(.background, in: Circle())
+                            .background(scheme == .dark ? Color.actionFill : Color.screen, in: Circle())
                     }.accessibilityLabel("上一步")
                 }
                 Button {
@@ -75,13 +88,14 @@ struct Tutorial: View {
                 } label: {
                     Text(page == 2 ? "开始使用" : "下一步").font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Color(red: 0, green: 0.43, blue: 0.39), in: Capsule())
-                        .foregroundStyle(.white)
+                        .background(Color.primaryFill, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
+                        .foregroundStyle(Color.primaryInk)
                 }
             }
         }
         .padding(.horizontal, 22).padding(.vertical, 12)
-        .background(Color.page).tint(.lagoon)
+        .background(Color.page).tint(.flatAction)
     }
 
     private func change(_ amount: Int) {
@@ -141,5 +155,53 @@ struct Tutorial: View {
                 }
             }
         }.foregroundStyle(.white).dynamicTypeSize(...DynamicTypeSize.large)
+    }
+}
+
+struct WebShareGuide: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    step("square.and.arrow.up", "在浏览器中分享",
+                         "打开要截图的网页，点「分享」，在应用列表里选择 ScrollSee。找不到时，滑到列表末尾点「更多」。")
+                    step("paperplane", "发送网页链接",
+                         "确认网址后，点「发送到 ScrollSee」，再点「完成」。")
+                    step("camera.viewfinder", "打开 ScrollSee",
+                         "网页会自动载入。等页面加载完成，点「截取整页」即可预览长图。")
+                }
+                .padding(22)
+            }
+            .background(Color.page)
+            .navigationTitle("网页分享教程")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .tint(.flatAction)
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func step(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon)
+                .font(.title3).foregroundStyle(scheme == .dark ? Color.iconInk : Color.lagoon)
+                .frame(width: 40, height: 40)
+                .background(scheme == .dark ? Color.iconFill : Color.actionFill, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).lineSpacing(3).foregroundStyle(Color.detailInk)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

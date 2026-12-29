@@ -58,7 +58,7 @@ targets:
   Share:
     type: app-extension
     platform: iOS
-    sources: [Sources/Share, Sources/Shared/Inbox.swift, Sources/ScrollSeeCore/WebLinkInbox.swift]
+    sources: [Sources/Share, Sources/ScrollSee/Brand.swift, Sources/Shared/Inbox.swift, Sources/ScrollSeeCore/WebLinkInbox.swift]
     settings:
       TARGETED_DEVICE_FAMILY: "1"
       PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Share

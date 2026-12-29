@@ -9,7 +9,7 @@ func reopenEditedImport(direction: JoinDirection) async throws {
     let data = [Data([12]), Data([17])]
     var item = try await Recent.store(.photos(data, direction: direction), in: root)
     #expect(Recent.folders(in: root).count == 1)
-    #expect(item.state.status == "未保存")
+    #expect(item.state.status == .draft)
     let mark = Mark(rect: CGRect(x: 0.1, y: 0.4, width: 0.3, height: 0.12), hide: true)
     item.state.edits = Edits(cleanup: Cleanup(bar: false, homeIndicator: true), cuts: [0..<90, 30..<140],
                              top: 0.1, bottom: 0.08, marks: [mark])
@@ -20,7 +20,7 @@ func reopenEditedImport(direction: JoinDirection) async throws {
     #expect(reopened.state.edits == item.state.edits)
     #expect(reopened.state.redo == [mark])
     #expect(reopened.state.thumbnail == item.state.thumbnail)
-    #expect(reopened.state.status == "已编辑")
+    #expect(reopened.state.status == .edited)
     guard case .photos(let photos, let order) = try await reopened.restore() else {
         Issue.record("Unexpected source")
         return
@@ -28,11 +28,25 @@ func reopenEditedImport(direction: JoinDirection) async throws {
     #expect(photos == data && order == direction)
     item.state.saved = item.state.edits
     try item.write()
-    #expect(try Recent.read(item.id).state.status == "已保存")
+    #expect(try Recent.read(item.id).state.status == .saved)
     item.state.edits.top = 0.2
-    #expect(item.state.status == "有新编辑")
+    #expect(item.state.status == .edited)
     try item.delete()
     #expect(Recent.folders(in: root).isEmpty)
+}
+
+@Test func saveStatusFollowsCurrentEdits() {
+    var state = Recent.State(created: Date(), kind: .webPage)
+    state.edits.watermark = Watermark()
+    #expect(state.status == .edited)
+    state.edits = Edits()
+    #expect(state.status == .draft)
+    state.saved = state.edits
+    #expect(state.status == .saved)
+    state.edits.top = 0.1
+    #expect(state.status == .edited)
+    state.edits.top = 0
+    #expect(state.status == .saved)
 }
 
 @Test func recordingsStayReadableAndMovieDeletionIsIsolated() async throws {

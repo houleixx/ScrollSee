@@ -5,11 +5,11 @@ struct JoinEditor: View {
     let original: [Range<Int>]
     @State private var cuts: [Range<Int>]
     let hasEdits: Bool
-    let apply: ([Range<Int>], UIImage) -> Void
+    let apply: ([Range<Int>], CGImage) -> Void
     @Environment(\.dismiss) private var dismiss
     init(
         strip: PhotoStrip, cuts: [Range<Int>], hasEdits: Bool,
-        apply: @escaping ([Range<Int>], UIImage) -> Void
+        apply: @escaping ([Range<Int>], CGImage) -> Void
     ) {
         self.strip = strip
         original = cuts
@@ -52,13 +52,14 @@ struct JoinEditor: View {
                     }
                 }.background(Color.page)
                 Text(strip.vertical ? "分别上下拖动两张图，让内容在绿线处衔接" : "分别左右拖动两张图，让内容在绿线处衔接")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Color.detailInk)
                 Button("重置全部接缝") { cuts = strip.automatic }
                     .frame(minHeight: 44).disabled(cuts == strip.automatic)
             }
+            .background(Color.screen)
             .navigationTitle("调整拼接").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tint(.dismissInk) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
                         if cuts == original { dismiss() } else if hasEdits { confirm = true } else { finish() }
@@ -73,7 +74,7 @@ struct JoinEditor: View {
                 Button("清除编辑并应用", role: .destructive) { finish() }
             }
             .alert("无法合成，请调整接缝后重试", isPresented: $failed) { Button("好") {} }
-        }.tint(.lagoon)
+        }.tint(.flatAction)
     }
 
     private func forSide(_ i: Int, first: Bool, scale: CGFloat) -> some View {
@@ -87,7 +88,7 @@ struct JoinEditor: View {
             defer { busy = false }
             do {
                 let image = try await strip.compose(cuts)
-                apply(cuts, UIImage(cgImage: image))
+                apply(cuts, image)
                 dismiss()
             } catch { failed = true }
         }

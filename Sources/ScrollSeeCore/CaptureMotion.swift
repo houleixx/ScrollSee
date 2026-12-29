@@ -117,6 +117,11 @@ final class CaptureDeadline {
     let queue = DispatchQueue(label: "ScrollSee.capture", qos: .userInitiated)
     private var pending: DispatchWorkItem?
 
+    static func remaining(since frame: DispatchTime, now: DispatchTime = .now()) -> TimeInterval {
+        let elapsed = now.uptimeNanoseconds - min(now.uptimeNanoseconds, frame.uptimeNanoseconds)
+        return max(0, CaptureMotion.idleSeconds - Double(elapsed) / 1_000_000_000)
+    }
+
     func restart(after delay: TimeInterval = CaptureMotion.idleSeconds, action: @escaping () -> Void) {
         dispatchPrecondition(condition: .onQueue(queue))
         cancel()

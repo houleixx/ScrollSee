@@ -15,7 +15,7 @@ final class ShareViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .scrollPage
         let title = UILabel()
         title.text = "ScrollSee 网页截图"
         title.font = .preferredFont(forTextStyle: .title2)
@@ -30,6 +30,10 @@ final class ShareViewController: UIViewController {
         send.configuration = .filled()
         send.configuration?.title = "发送到 ScrollSee"
         send.isEnabled = false
+        updatePalette()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: ShareViewController, _) in
+            controller.updatePalette()
+        }
         let stack = UIStackView(arrangedSubviews: [title, message, address, send, cancel])
         stack.axis = .vertical
         stack.spacing = 16
@@ -57,6 +61,15 @@ final class ShareViewController: UIViewController {
                 self.message.text = self.url == nil ? "仅支持 HTTP 或 HTTPS 网页。" : "将此网页链接发送到 ScrollSee，在应用内截取整页。"
             }
         }
+    }
+
+    private func updatePalette() {
+        let dark = traitCollection.userInterfaceStyle == .dark
+        send.configuration?.baseBackgroundColor = .scrollMint
+        send.configuration?.baseForegroundColor = .scrollInk
+        send.configuration?.background.strokeColor = .scrollButtonEdge
+        send.configuration?.background.strokeWidth = 1
+        cancel.tintColor = dark ? .scrollDismiss : nil
     }
 
     private func submit() {

@@ -36,6 +36,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func start() {
         deadline.cancel()
         count = 0
+        registration = OSAllocatedUnfairLock(initialState: false)
         completedFolder = nil
         noticeID = nil
         last = -.infinity
@@ -66,6 +67,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         guard time.isFinite, time < last || time - last >= 0.19 else { return }
         last = time
+        let arrival = DispatchTime.now()
         let frame = CIImage(cvPixelBuffer: buffer)
         guard shouldWrite(frame, at: time) else { return }
         if count >= 300 {
@@ -86,10 +88,28 @@ final class SampleHandler: RPBroadcastSampleHandler {
             if motion.shouldRestartDeadline {
                 // Give iOS the deadline while frames are still arriving. Each new
                 // scroll replaces the previous request using the same identifier.
-                notify(after: CaptureMotion.idleSeconds + 0.2)
-                deadline.restart { [weak self] in self?.complete(automatic: true) }
+                let remaining = CaptureDeadline.remaining(since: arrival)
+                deadline.restart(after: remaining) { [weak self] in self?.complete(automatic: true) }
+                notify(after: max(0.1, remaining + 0.1))
             }
         } catch { fail(error.localizedDescription) }
+    }
+
+    override func broadcastPaused() {
+        deadline.queue.sync {
+            guard directory != nil, count > 0 else { return }
+            // A system pause can arrive before motion confirmation. Preserve an
+            // existing scroll deadline, otherwise start one from the pause.
+            guard !motion.confirmed else { return }
+            report("broadcast paused")
+            deadline.restart { [weak self] in self?.complete(automatic: true) }
+        }
+    }
+
+    override func broadcastResumed() {
+        deadline.queue.sync {
+            if !motion.confirmed { deadline.cancel() }
+        }
     }
 
     override func broadcastFinished() {
@@ -100,7 +120,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 guard FileManager.default.fileExists(atPath: folder.path),
                     !Inbox.wasOpened(folder) else { return }
                 report("retry after broadcast")
-                notify(after: 2, finished: true)
+                notify(after: 1, finished: true)
                 completedFolder = nil
             } else {
                 complete(automatic: false)
@@ -138,7 +158,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if !registration.withLock({ $0 }) { notify(after: nil) }
                 checkDelivery()
             } else {
-                notify(after: 2, finished: true)
+                notify(after: 1, finished: true)
             }
         } catch { fail(error.localizedDescription) }
     }
@@ -146,10 +166,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func notify(after delay: TimeInterval?, finished: Bool = false) {
         guard let noticeID else { return }
         let message = UNMutableNotificationContent()
-        message.title = "滚动截图已采集"
+        message.title = finished ? "录屏已结束" : "滚动截图采集完成"
         message.interruptionLevel = .active
         message.body = finished
-            ? "轻点以拼接和编辑长图" : "轻点查看长图。如仍在录屏，请点红色标记结束。"
+            ? "轻点查看并编辑长图。" : "请点顶部红色标记结束录屏，再返回 ScrollSee 查看长图。"
         let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
         // Reusing the ID of an already delivered notification can update it
         // silently. End-of-broadcast reminders are a separate delivery.
@@ -187,6 +207,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 report("post-broadcast registration timed out")
             } else {
                 report(accepted.withLock { $0 } ? "post-broadcast accepted" : "post-broadcast failed")
+                // Home can open the project while iOS registers the request.
+                if let root = Inbox.root {
+                    let ready = root.appendingPathComponent(noticeID).deletingPathExtension().appendingPathExtension("ready")
+                    if Inbox.wasOpened(ready) || !FileManager.default.fileExists(atPath: ready.path) {
+                        center.removePendingNotificationRequests(withIdentifiers: [id])
+                    }
+                }
             }
         }
     }
@@ -201,7 +228,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard let root = Inbox.root else { return }
         let url = root.appendingPathComponent("capture-status.txt")
         let previous = event.hasPrefix("started") ? "" : (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        let line = event + "\n"
+        let line = String(format: "%.2f ", ProcessInfo.processInfo.systemUptime) + event + "\n"
         try? (String(previous.suffix(900)) + line).write(to: url, atomically: true, encoding: .utf8)
         #endif
     }

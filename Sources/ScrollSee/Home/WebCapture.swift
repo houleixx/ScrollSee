@@ -249,6 +249,7 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 }
 
 struct WebCapture: View {
+    @Environment(\.colorScheme) private var scheme
     var initialURL: URL? = nil
     let onCapture: (Recent) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -276,7 +277,10 @@ struct WebCapture: View {
                             .disabled(browser.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-                .padding(12).background(.regularMaterial)
+                .padding(12)
+                .background {
+                    if scheme == .dark { Color.panel } else { Rectangle().fill(.regularMaterial) }
+                }
                 .disabled(captureTask != nil)
 
                 ZStack(alignment: .top) {
@@ -309,6 +313,9 @@ struct WebCapture: View {
                         Label("截取整页", systemImage: "camera.viewfinder")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .tint(Color.primaryFill)
+                        .foregroundStyle(Color.primaryInk)
+                        .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
                         .disabled(!browser.loaded || browser.loading || captureTask != nil)
                         .padding(14)
                         .opacity(browser.progress == nil ? 1 : 0)
@@ -320,7 +327,7 @@ struct WebCapture: View {
                             Text(browser.stage.isEmpty ? "正在加载整页" : browser.stage)
                                 .font(.subheadline).lineLimit(1)
                             Spacer()
-                            Button("取消") { captureTask?.cancel() }
+                            Button("取消") { captureTask?.cancel() }.tint(.dismissInk)
                         }
                     }.padding(14)
                         .opacity(browser.progress == nil ? 0 : 1)
@@ -328,14 +335,15 @@ struct WebCapture: View {
                         .accessibilityHidden(browser.progress == nil)
                 }
             }
+            .background(Color.screen)
             .navigationTitle("网页截图").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }.disabled(captureTask != nil)
+                    Button("关闭") { dismiss() }.tint(.dismissInk).disabled(captureTask != nil)
                 }
             }
         }
-        .tint(.lagoon)
+        .tint(.flatAction)
         .interactiveDismissDisabled(captureTask != nil)
         .onDisappear { captureTask?.cancel() }
         .task {

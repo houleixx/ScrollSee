@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct CropHandles: View {
+    // Allow for the ring and shadow inside the clipped preview.
+    static let diameter: CGFloat = 40
+    static let clearance: CGFloat = 8
+    static let verticalInset = diameter / 2 + clearance
+
     let height: CGFloat
     @Binding var top: Double
     @Binding var bottom: Double
@@ -19,12 +24,13 @@ struct CropHandles: View {
             Rectangle().fill(Color.lagoon).frame(height: 2)
                 .shadow(color: .black.opacity(0.45), radius: 1)
             Image(systemName: "scissors").font(.system(size: 19, weight: .semibold))
-                .rotationEffect(.degrees(upper ? 0 : 180)).foregroundStyle(.white)
-                .frame(width: 40, height: 40).background(
-                    Color(red: 0, green: 0.45, blue: 0.41), in: Circle()
+                .rotationEffect(.degrees(upper ? 0 : 180)).foregroundStyle(Color.cropInk)
+                .frame(width: Self.diameter, height: Self.diameter).background(
+                    Color.cropFill, in: Circle()
                 )
-                .overlay(Circle().stroke(.white, lineWidth: 2))
+                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
                 .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                .padding(upper ? .leading : .trailing, Self.clearance)
         }
         .frame(height: 46)
         .contentShape(HandleArea(upper: upper, close: (1 - top - bottom) * height < 46))

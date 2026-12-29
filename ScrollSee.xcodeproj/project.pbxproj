@@ -36,6 +36,7 @@
 		F314339646A1DF2C6196D24F /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED0EA25381423E19CB67E18 /* Tutorial.swift */; };
 		F7BE98A6392817930F75C9CE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 722E90A33B642E9142E3014D /* Assets.xcassets */; };
 		ABCD00000000000000000007 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ABCD00000000000000000002 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C207459281A74476A64F62C0 /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD28BD2B8C0D82BFDB00082 /* Brand.swift */; };
 		ABCD0000000000000000000C /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABCD0000000000000000000B /* ShareViewController.swift */; };
 		ABCD0000000000000000000D /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E543EE4E9389E83CDC82C3 /* Inbox.swift */; };
 		ABCD0000000000000000000F /* WebLinkInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABCD0000000000000000000E /* WebLinkInbox.swift */; };
@@ -418,6 +419,7 @@
 			files = (
 				ABCD00000000000000000010 /* WebLinkInbox.swift in Sources */,
 				ABCD0000000000000000000D /* Inbox.swift in Sources */,
+				C207459281A74476A64F62C0 /* Brand.swift in Sources */,
 				ABCD0000000000000000000C /* ShareViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

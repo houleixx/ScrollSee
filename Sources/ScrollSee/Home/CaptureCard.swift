@@ -5,6 +5,16 @@ struct CaptureCard: View {
 
     let recording: Bool
 
+    private func instruction(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: "\(number).circle.fill")
+                .foregroundStyle(Color.captureMint)
+                .accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if recording {
@@ -17,21 +27,23 @@ struct CaptureCard: View {
                 Label("从屏幕底部上滑并停顿，选择目标 App，再慢慢向上滑动。", systemImage: "rectangle.on.rectangle")
                     .font(.body).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
+                Text("截完后，点顶部红色标记结束直播。")
+                    .font(.subheadline.weight(.medium))
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("滚动截图").font(.title.bold())
-                    Text("点「开始直播」后，切换到要截图的 App，缓慢向上滑动。")
-                        .font(.subheadline).lineSpacing(3).foregroundStyle(.white.opacity(0.95))
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text("滚动截图").font(.title.bold()).padding(.bottom, 4)
+                    instruction(1, "点下方按钮，再点「开始直播」")
+                    instruction(2, "切到目标页面，慢慢上滑")
+                    instruction(3, "点顶部红色标记结束直播")
                 }
-                .padding(.trailing, typeSize <= .large ? 100 : 0)
+                .padding(.trailing, typeSize <= .large ? 86 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(alignment: .trailing) {
                     if typeSize <= .large {
                         PaperIllustration()
                             .frame(width: 150, height: 190)
-                            .scaleEffect(0.68)
-                            .frame(width: 94, height: 86)
+                            .scaleEffect(0.56)
+                            .frame(width: 76, height: 86)
                             .allowsHitTesting(false)
                     }
                 }
@@ -43,10 +55,7 @@ struct CaptureCard: View {
         .padding(20)
         .background(
             LinearGradient(
-                colors: [
-                    Color(red: 0.015, green: 0.21, blue: 0.25),
-                    Color(red: 0.015, green: 0.40, blue: 0.40), Color(red: 0.03, green: 0.68, blue: 0.57),
-                ],
+                colors: Color.captureGradient,
                 startPoint: .bottomLeading, endPoint: .topTrailing)
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -56,10 +65,10 @@ struct CaptureCard: View {
     private var startButton: some View {
         Label("开始滚动截图", systemImage: "record.circle")
             .font(.headline.bold())
-            .foregroundStyle(Color(red: 0, green: 0.22, blue: 0.20))
+            .foregroundStyle(Color.primaryInk)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Color(red: 0.63, green: 1, blue: 0.87))
+            .background(Color.primaryFill)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .background { CapturePicker() }

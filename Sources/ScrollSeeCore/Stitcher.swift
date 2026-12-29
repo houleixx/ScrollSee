@@ -102,10 +102,12 @@ struct Stitcher {
     mutating func append(_ frame: Frame, minimumShift: Int = 2, flushingPending: Bool = false) throws {
         let w = frame.width
         let h = frame.height
+        var frame = frame
         guard let old = previous else {
-            previous = frame
             signature = frame.signature
             masks = frame.overlays(cleanup, fixedDot: fixedDot)
+            if cleanup.bar { frame.cleanScrollTrack() }
+            previous = frame
             canvas = frame.pixels
             return
         }
@@ -123,6 +125,7 @@ struct Stitcher {
         guard added > 0, dy >= minimumShift || h != old.height else { return }
         guard canvas.count + added * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
         let newMasks = frame.overlays(cleanup, fixedDot: fixedDot)
+        if cleanup.bar { frame.cleanScrollTrack() }
         let base = canvas.count / w - old.height
         var seam = (old.height + dy) / 2
         // A small final drift can put two copies of the button over one

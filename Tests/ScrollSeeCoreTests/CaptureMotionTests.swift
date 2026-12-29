@@ -95,3 +95,10 @@ import Testing
     #expect(motion.paused)
     #expect(!motion.shouldRestartDeadline)
 }
+
+@Test func encodingTimeCountsTowardsIdleDeadline() {
+    let frame = DispatchTime(uptimeNanoseconds: 1_000_000_000)
+    #expect(CaptureDeadline.remaining(since: frame, now: frame) == 2)
+    #expect(CaptureDeadline.remaining(since: frame, now: frame + 0.25) == 1.75)
+    #expect(CaptureDeadline.remaining(since: frame, now: frame + 3) == 0)
+}

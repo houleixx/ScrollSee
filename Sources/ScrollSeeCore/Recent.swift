@@ -1,3 +1,5 @@
+import CoreGraphics
+import ImageIO
 import Foundation
 
 struct Mark: Codable, Equatable, Sendable {
@@ -7,9 +9,10 @@ struct Mark: Codable, Equatable, Sendable {
 
 struct Watermark: Codable, Equatable, Sendable {
     enum Ink: String, CaseIterable, Codable, Sendable {
-        case white, black, mint
+        case teal, white, black, mint
         var title: String {
             switch self {
+            case .teal: "深青绿（推荐）"
             case .white: "白色"
             case .black: "黑色"
             case .mint: "薄荷绿"
@@ -30,8 +33,36 @@ struct Watermark: Codable, Equatable, Sendable {
         }
     }
 
+    struct RGB: Codable, Equatable, Sendable {
+        let red: CGFloat
+        let green: CGFloat
+        let blue: CGFloat
+
+        init?(_ color: CGColor) {
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let values = color.converted(to: space, intent: .defaultIntent, options: nil)?.components,
+                  values.count >= 3 else { return nil }
+            red = values[0]
+            green = values[1]
+            blue = values[2]
+        }
+
+        var needsLightOutline: Bool { 0.299 * red + 0.587 * green + 0.114 * blue < 0.5 }
+    }
+
     var text = "ScrollSee"
-    var ink = Ink.white
+    var ink = Ink.teal
+    var customColor: RGB?
+
+    mutating func select(_ preset: Ink) {
+        ink = preset
+        customColor = nil
+    }
+
+    var needsLightOutline: Bool {
+        customColor?.needsLightOutline ?? (ink == .black || ink == .teal)
+    }
+
     var position = Position.bottomRight
     var size = 0.04
     var opacity = 0.65
@@ -84,6 +115,10 @@ struct Recent: Identifiable, Sendable {
         case webPage
     }
 
+    enum SaveStatus: Sendable {
+        case draft, edited, saved
+    }
+
     struct State: Codable, Sendable {
         let created: Date
         let kind: Kind
@@ -92,10 +127,9 @@ struct Recent: Identifiable, Sendable {
         var saved: Edits?
         var thumbnail: Data?
 
-        var status: String {
-            if saved == edits { return "已保存" }
-            if saved != nil { return "有新编辑" }
-            return edits == Edits() ? "未保存" : "已编辑"
+        var status: SaveStatus {
+            if let saved { return saved == edits ? .saved : .edited }
+            return edits == Edits() ? .draft : .edited
         }
     }
 
@@ -131,6 +165,8 @@ struct Recent: Identifiable, Sendable {
 
     func delete() throws {
         try FileManager.default.removeItem(at: id)
+        evictMemory()
+        Self.diskQueue.async { try? FileManager.default.removeItem(at: diskFolder) }
     }
 
     // Publish only after both the assets and metadata are durable.
@@ -182,5 +218,198 @@ struct Recent: Identifiable, Sendable {
             }
             return .photos(images, direction: direction)
         }
+    }
+}
+
+// Each project owns immutable source files. Crop, marks and decoration are
+// applied by the editor, so only cleanup and seam cuts affect this base image.
+extension Recent {
+    final class Base: Sendable {
+        let image: CGImage
+        let strip: PhotoStrip?
+        let skipped: Int
+        let reviewRows: [Int]
+        let cleanup: Cleanup
+        let cuts: [Range<Int>]?
+
+        init(image: CGImage, strip: PhotoStrip?, skipped: Int, reviewRows: [Int],
+             cleanup: Cleanup, cuts: [Range<Int>]?) {
+            self.image = image
+            self.strip = strip
+            self.skipped = skipped
+            self.reviewRows = reviewRows
+            self.cleanup = cleanup
+            self.cuts = cuts
+        }
+    }
+
+    // NSCache synchronizes lookups, insertion and eviction. Entries are immutable.
+    private final class BaseCache: NSCache<NSString, Base>, @unchecked Sendable {}
+    private static let bases: BaseCache = {
+        let cache = BaseCache()
+        cache.countLimit = 3
+        cache.totalCostLimit = 120 * 1024 * 1024
+        return cache
+    }()
+
+    func cachedBase(cleanup: Cleanup, cuts: [Range<Int>]?) -> Base? {
+        guard let base = Self.bases.object(forKey: id.path as NSString),
+              base.cleanup == cleanup, base.cuts == cuts else { return nil }
+        return base
+    }
+
+    func evictMemory() {
+        Self.bases.removeObject(forKey: id.path as NSString)
+    }
+
+    func remember(_ base: Base) {
+        cacheInMemory(base)
+        // Never queue up a backlog of strongly retained full-resolution images.
+        guard needsDiskCache else { return }
+        Self.diskQueue.async { [weak base] in
+            guard let base, FileManager.default.fileExists(atPath: id.path) else { return }
+            try? persist(base)
+        }
+    }
+
+    private func cacheInMemory(_ base: Base) {
+        let cost = (base.strip?.images ?? []).reduce(base.image.bytesPerRow * base.image.height) {
+            $0 + $1.bytesPerRow * $1.height
+        }
+        Self.bases.setObject(base, forKey: id.path as NSString, cost: cost)
+    }
+
+    @concurrent func renderBase(cleanup: Cleanup, cuts: [Range<Int>]?) async throws -> Base {
+        if let base = cachedBase(cleanup: cleanup, cuts: cuts) { return base }
+        if needsDiskCache, let cached = await diskBase(cleanup: cleanup, cuts: cuts) {
+            try Task.checkCancellation()
+            cacheInMemory(cached)
+            return cached
+        }
+        try Task.checkCancellation()
+        let source = try await restore()
+        let base: Base
+        if case .photos(let inputs, let direction) = source {
+            let strip = try await PhotoStrip.prepare(inputs, direction: direction, cleanup: cleanup)
+            let image = try await strip.compose(cuts ?? strip.automatic)
+            base = Base(image: image, strip: strip, skipped: strip.unmatched, reviewRows: [],
+                        cleanup: cleanup, cuts: cuts)
+        } else {
+            let (image, skipped, rows) = try await source.renderForReview(cleanup)
+            base = Base(image: image, strip: nil, skipped: skipped, reviewRows: rows,
+                        cleanup: cleanup, cuts: cuts)
+        }
+        try Task.checkCancellation()
+        remember(base)
+        return base
+    }
+}
+
+// The immutable project is the source of truth. Bump the version when stitching changes.
+extension Recent {
+    private var needsDiskCache: Bool {
+        // The original web PNG already is the finished image.
+        if case .webPage = state.kind { return false }
+        return true
+    }
+
+    private static let diskQueue = DispatchQueue(label: "ScrollSee.Recent.disk", qos: .utility)
+    private static var cacheRoot: URL { URL.cachesDirectory.appending(path: "ScrollSeeBases") }
+    var diskFolder: URL { Self.cacheRoot.appending(path: id.lastPathComponent) }
+
+    private static let baseVersion = 3
+
+    private struct Index: Codable {
+        let version: Int
+        let cleanup: Cleanup
+        let cuts: [Range<Int>]?
+        let skipped: Int
+        let reviewRows: [Int]
+        let automatic: [Range<Int>]?
+        let duplicates: Int
+        let bytes: Int
+    }
+
+    private func persist(_ base: Base) throws {
+        let fm = FileManager.default
+        let folder = diskFolder
+        // All access is serialized. Publish the index last so interrupted writes are misses.
+        if fm.fileExists(atPath: folder.path) { try fm.removeItem(at: folder) }
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        do {
+            var bytes = 0
+            for (i, image) in ([base.image] + (base.strip?.images ?? [])).enumerated() {
+                try autoreleasepool {
+                    let file = folder.appending(path: "\(i).png")
+                    guard let dest = CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil)
+                    else { throw StitchError.unreadable }
+                    CGImageDestinationAddImage(dest, image, nil)
+                    guard CGImageDestinationFinalize(dest) else { throw StitchError.unreadable }
+                    bytes += try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                }
+            }
+            let index = Index(version: Self.baseVersion, cleanup: base.cleanup, cuts: base.cuts, skipped: base.skipped,
+                              reviewRows: base.reviewRows, automatic: base.strip?.automatic,
+                              duplicates: base.strip?.duplicates ?? 0, bytes: bytes)
+            try PropertyListEncoder().encode(index).write(to: folder.appending(path: "index"), options: .atomic)
+            Self.trimDisk()
+        } catch {
+            try? fm.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    private static func index(in folder: URL) throws -> Index {
+        try PropertyListDecoder().decode(Index.self, from: Data(contentsOf: folder.appending(path: "index")))
+    }
+
+    private static func trimDisk() {
+        let fm = FileManager.default
+        let folders = (try? fm.contentsOfDirectory(at: cacheRoot, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        func date(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        var remaining = 300 * 1024 * 1024
+        for folder in folders.sorted(by: { date($0) > date($1) }) {
+            guard let entry = try? index(in: folder), entry.version == Self.baseVersion, (0...remaining).contains(entry.bytes) else {
+                try? fm.removeItem(at: folder)
+                continue
+            }
+            remaining -= entry.bytes
+        }
+    }
+
+    func diskBase(cleanup: Cleanup, cuts: [Range<Int>]?) async -> Base? {
+        await withCheckedContinuation { continuation in
+            Self.diskQueue.async {
+                continuation.resume(returning: try? readBase(cleanup: cleanup, cuts: cuts))
+            }
+        }
+    }
+
+    private func readBase(cleanup: Cleanup, cuts: [Range<Int>]?) throws -> Base? {
+        let folder = diskFolder
+        let entry = try Self.index(in: folder)
+        guard entry.version == Self.baseVersion, entry.cleanup == cleanup, entry.cuts == cuts else { return nil }
+        func image(_ i: Int) throws -> CGImage {
+            let file = folder.appending(path: "\(i).png")
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  CGImageSourceGetStatus(source) == .statusComplete,
+                  let result = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            else { throw StitchError.unreadable }
+            return result
+        }
+        var strip: PhotoStrip?
+        if case .photos(let count, let direction) = state.kind {
+            guard let ranges = entry.automatic, !ranges.isEmpty, ranges.count <= count,
+                  entry.duplicates == count - ranges.count else { return nil }
+            let images = try ranges.indices.map { try image($0 + 1) }
+            strip = PhotoStrip(direction: direction, images: images, automatic: ranges,
+                               unmatched: entry.skipped, duplicates: entry.duplicates)
+        }
+        let result = try image(0)
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
+        return Base(image: result, strip: strip, skipped: entry.skipped, reviewRows: entry.reviewRows,
+                    cleanup: cleanup, cuts: cuts)
     }
 }

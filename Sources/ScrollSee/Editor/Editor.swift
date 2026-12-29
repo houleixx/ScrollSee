@@ -1,6 +1,6 @@
 import Photos
-import OSLog
 import SwiftUI
+import UserNotifications
 
 private enum Tool: String, CaseIterable {
     case join = "接缝"
@@ -14,7 +14,7 @@ private enum Tool: String, CaseIterable {
     var symbol: String {
         switch self {
         case .join: "rectangle.split.2x1"
-        case .clean: "wand.and.stars"
+        case .clean: "eraser"
         case .crop: "crop"
         case .hide: "rectangle.dashed"
         case .outline: "pencil.tip"
@@ -24,19 +24,49 @@ private enum Tool: String, CaseIterable {
     }
 }
 
+private extension Watermark.Ink {
+    var color: UIColor {
+        switch self {
+        case .teal: UIColor(red: 0, green: 0.39, blue: 0.36, alpha: 1)
+        case .white: .white
+        case .black: .black
+        case .mint: UIColor(red: 0.40, green: 0.92, blue: 0.76, alpha: 1)
+        }
+    }
+}
+
+private extension Watermark {
+    var textColor: UIColor {
+        guard let rgb = customColor else { return ink.color }
+        return UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+    }
+}
+
 struct Editor: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isSceneCaptured) private var screenCaptured
     @State private var item: Recent
     @State private var saving = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @State private var cleanup = Cleanup()
-    @State private var strip: PhotoStrip?
+    private struct LoadedImage {
+        let base: Recent.Base
+        let image: UIImage
+
+        init(_ base: Recent.Base) {
+            self.base = base
+            image = UIImage(cgImage: base.image)
+        }
+    }
+
+    @State private var loaded: LoadedImage?
+    private var result: UIImage? { loaded?.image }
+    private var strip: PhotoStrip? { loaded?.base.strip }
+    private var skipped: Int { loaded?.base.skipped ?? 0 }
+    private var reviewRows: [Int] { loaded?.base.reviewRows ?? [] }
     @State private var manualCuts: [Range<Int>]?
     @State private var joining = false
-    @State private var result: UIImage?
-    @State private var appliedCleanup: Cleanup?
-    @State private var skipped = 0
-    @State private var reviewRows = [Int]()
     @State private var reviewIndex = 0
     @State private var working = true
     @State private var tool: Tool?
@@ -49,6 +79,8 @@ struct Editor: View {
     @State private var decoratedPreview: UIImage?
     @State private var redo = [Mark]()
     @State private var draft: CGRect?
+    @State private var copyCount = 0
+    @State private var copied = false
     @State private var share: URL?
     @State private var showingShare = false
     @State private var message: String?
@@ -56,9 +88,19 @@ struct Editor: View {
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
 
-    init(item: Recent) {
+    private let newRecording: Bool
+    @AppStorage("captureNotificationReminderShown") private var reminderShown = false
+    @State private var showReminder = false
+    @Environment(\.openURL) private var openURL
+
+    init(item: Recent, newRecording: Bool) {
+        self.newRecording = newRecording
         let edits = item.state.edits
         _item = State(initialValue: item)
+        if let base = item.cachedBase(cleanup: edits.cleanup, cuts: edits.cuts) {
+            _loaded = State(initialValue: LoadedImage(base))
+            _working = State(initialValue: false)
+        }
         _cleanup = State(initialValue: edits.cleanup)
         _manualCuts = State(initialValue: edits.cuts)
         _top = State(initialValue: edits.top)
@@ -93,8 +135,6 @@ struct Editor: View {
         item.state.redo = redo
         if let result {
             item.state.thumbnail = export(result, thumbnail: true).pngData()
-        } else {
-            item.state.thumbnail = nil
         }
         do {
             try item.write()
@@ -108,9 +148,23 @@ struct Editor: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if case .recording = item.state.kind, screenCaptured {
+                    Label("采集已完成。如仍在录屏，请点顶部红色标记结束。", systemImage: "record.circle")
+                        .font(.subheadline)
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(.thinMaterial)
+                }
                 if working && result == nil {
                     Spacer()
-                    ProgressView("正在拼接画面…")
+                    if let data = item.state.thumbnail, let thumbnail = UIImage(data: data) {
+                        Image(uiImage: thumbnail).resizable().scaledToFit()
+                            .frame(maxWidth: 120, maxHeight: 150)
+                            .accessibilityHidden(true)
+                        ProgressView("正在载入长图…").padding(.top, 12)
+                    } else {
+                        ProgressView("正在拼接画面…")
+                    }
                     Spacer()
                 } else if let failed {
                     ContentUnavailableView {
@@ -120,8 +174,11 @@ struct Editor: View {
                     } actions: {
                         Button("重试") { Task { await render() } }
                             .buttonStyle(.borderedProminent)
+                            .tint(Color.primaryFill)
+                            .foregroundStyle(Color.primaryInk)
                             .buttonBorderShape(.capsule)
                             .controlSize(.large)
+                            .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
                     }
                 } else if let result {
                     ScrollViewReader { reader in
@@ -148,11 +205,11 @@ struct Editor: View {
                             .padding(.horizontal, 14).padding(.top, 8)
                             .background(Color.page)
                         if let strip, strip.duplicates > 0 {
-                            Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(.secondary)
+                            Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(Color.detailInk)
                         }
                         if strip != nil, skipped > 0, manualCuts == nil {
                             Text("有 \(skipped) 处未识别重叠，可点「接缝」手动调整。")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Color.detailInk)
                         } else if !showingDecoration, !reviewRows.isEmpty, tool == nil || tool == .clean {
                             Button {
                                 let row = reviewRows[reviewIndex]
@@ -169,34 +226,72 @@ struct Editor: View {
                         }
                     }
                     Divider()
-                    controls(result).disabled(working || saving)
+                        .overlay(colorScheme == .dark ? Color.white.opacity(0.26) : Color.clear)
+                    controls(result)
+                        .background(colorScheme == .dark ? Color.panel : Color.clear)
+                        .disabled(working || saving)
                 }
             }
+            .background(Color.screen)
             .navigationTitle("长图预览").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { if persist() { dismiss() } }.disabled(saving)
+                    Button("关闭") { if persist() { dismiss() } }
+                        .tint(Color.dismissInk)
+                        .disabled(saving)
                 }
                 if let result {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if zoom > 1 && tool != .crop {
-                            Button("适宽", systemImage: "arrow.left.and.right") { zoom = 1 }
-                        }
-                        Button("复制", systemImage: "doc.on.doc") {
-                            guard let data = export(result).pngData() else {
-                                message = "图片编码失败"
-                                return
+                    ToolbarItem(placement: .topBarTrailing) {
+                        HStack(spacing: 0) {
+                            if zoom > 1 && tool != .crop {
+                                previewAction("适宽", symbol: "arrow.left.and.right") { zoom = 1 }
                             }
-                            UIPasteboard.general.setData(data, forPasteboardType: "public.png")
-                            message = "已复制图片"
-                        }.disabled(working)
-                        Button("分享", systemImage: "square.and.arrow.up") { prepareShare(result) }.disabled(working)
+                            previewAction("复制", symbol: copied ? "checkmark.circle.fill" : "doc.on.doc") {
+                                guard let data = export(result).pngData() else {
+                                    message = "图片编码失败"
+                                    return
+                                }
+                                UIPasteboard.general.setData(data, forPasteboardType: "public.png")
+                                copyCount += 1
+                                copied = true
+                                UIAccessibility.post(notification: .announcement, argument: "已复制图片")
+                            }
+                            .disabled(working)
+                            previewAction("分享", symbol: "square.and.arrow.up") { prepareShare(result) }
+                                .disabled(working)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
         }
-        .tint(.lagoon)
+        .tint(.flatAction)
+        .sensoryFeedback(.success, trigger: copyCount)
+        .task(id: copyCount) {
+            guard copied else { return }
+            do { try await Task.sleep(for: .seconds(1.6)) }
+            catch { return }
+            copied = false
+        }
         .task(id: cleanup) { await render() }
+        .task(id: newRecording && loaded != nil && phase == .active) {
+            guard newRecording, loaded != nil, phase == .active, !reminderShown else { return }
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            guard !Task.isCancelled, settings.authorizationStatus == .denied,
+                  message == nil, !showingShare, !saving, tool == nil else { return }
+            reminderShown = true
+            showReminder = true
+        }
+        .alert("开启截图完成通知？", isPresented: $showReminder) {
+            Button("暂不开启", role: .cancel) {}
+            Button("去开启") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    openURL(url)
+                }
+            }
+        } message: {
+            Text("下次滚动截图完成后，轻点通知就能查看长图。")
+        }
         .task(id: PreviewKey(image: result, edits: edits)) {
             // Coalesce rapid slider and text updates before regenerating the preview.
             try? await Task.sleep(for: .milliseconds(90))
@@ -217,7 +312,10 @@ struct Editor: View {
                 ) { cuts, image in
                     guard cuts != (manualCuts ?? strip.automatic) else { return }
                     manualCuts = cuts == strip.automatic ? nil : cuts
-                    result = image
+                    let base = Recent.Base(image: image, strip: strip, skipped: strip.unmatched,
+                                           reviewRows: [], cleanup: cleanup, cuts: manualCuts)
+                    loaded = LoadedImage(base)
+                    item.remember(base)
                     top = 0
                     bottom = 0
                     marks = []
@@ -240,11 +338,25 @@ struct Editor: View {
         }
     }
 
+    private func previewAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .resizable().scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: 22, height: 22)
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .foregroundStyle(Color.flatAction)
+        .accessibilityLabel(Text(title))
+    }
+
     private func preview(_ image: UIImage) -> some View {
         GeometryReader { proxy in
             let cropping = tool == .crop
             let ratio = image.size.width / image.size.height
-            let fit = min(proxy.size.width, max(1, proxy.size.height - 52) * ratio)
+            let fit = min(proxy.size.width, max(1, proxy.size.height - 2 * CropHandles.verticalInset) * ratio)
             let width = cropping ? fit : proxy.size.width * min(max(4, ratio * 2), max(1, zoom * pinch))
             let height = width * image.size.height / image.size.width
             let drawing = tool == .hide || tool == .outline
@@ -327,7 +439,7 @@ struct Editor: View {
                     MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
                         .onEnded { zoom = min(max(4, ratio * 2), max(1, zoom * $0.magnification)) })
             }
-        }.background(Color(uiColor: .secondarySystemBackground))
+        }.background(Color.canvas)
     }
 
     private func framePreview(_ image: UIImage) -> some View {
@@ -342,7 +454,7 @@ struct Editor: View {
             .simultaneousGesture(
                 MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
                     .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
-        }.background(Color(uiColor: .secondarySystemBackground))
+        }.background(Color.canvas)
     }
 
     private func controls(_ image: UIImage) -> some View {
@@ -351,6 +463,7 @@ struct Editor: View {
                 options(for: tool)
                     .padding(.horizontal, 6)
                     .transition(.opacity)
+                Divider().padding(.horizontal, 4)
             }
             HStack(spacing: 14) {
                 ViewThatFits(in: .horizontal) {
@@ -369,7 +482,7 @@ struct Editor: View {
                     toolLabel("保存", symbol: "square.and.arrow.down")
                         .frame(width: 54)
                         .foregroundStyle(.white)
-                        .background(Color(red: 0, green: 0.45, blue: 0.41),
+                        .background(Color.saveFill,
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .fixedSize(horizontal: true, vertical: false)
@@ -381,53 +494,24 @@ struct Editor: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
     }
 
-    private var availableTools: [Tool] {
-        Tool.allCases.filter {
-            ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
-        }
-    }
-
-    private func toolRow(_ items: [Tool], minWidth: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            ForEach(items, id: \.self) { item in
-                let selected = tool == item
-                Button {
-                    if item == .join {
-                        joining = true
-                        return
-                    }
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                        draft = nil
-                        tool = selected ? nil : item
-                        if item == .frame || item == .watermark { zoom = 1 }
-                    }
-                } label: {
-                    toolLabel(item.rawValue, symbol: item.symbol, minWidth: minWidth)
-                        .foregroundStyle(selected ? Color.lagoon : Color.primary.opacity(0.76))
-                        .background {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.lagoon.opacity(selected ? 0.12 : 0))
-                                .frame(maxWidth: 54)
-                        }
-                }
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityHint(selected ? "收起选项，恢复滚动" : "展开选项")
-                .accessibilityIdentifier(item == .frame ? "frameTool" : item == .watermark ? "watermarkTool" : item.rawValue)
+    private func toolRow(_ items: [Tool], minWidth: CGFloat) -> EditorToolRow {
+        EditorToolRow(items: items, minWidth: minWidth, tool: tool) { item in
+            if item == .join {
+                joining = true
+                return
+            }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                draft = nil
+                tool = tool == item ? nil : item
+                if item == .frame || item == .watermark { zoom = 1 }
             }
         }
     }
 
-    private func toolLabel(_ title: String, symbol: String, minWidth: CGFloat = 44) -> some View {
-        VStack(spacing: 2.5) {
-            Image(systemName: symbol)
-                .resizable().scaledToFit()
-                .fontWeight(.medium)
-                .frame(width: 21, height: 21)
-            Text(title).font(.caption.weight(.medium)).fixedSize()
+    private var availableTools: [Tool] {
+        Tool.allCases.filter {
+            ($0 != .join || (strip?.images.count ?? 0) > 1) && ($0 != .clean || !isWebPage)
         }
-        .padding(.vertical, 6)
-        .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 54)
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -439,13 +523,13 @@ struct Editor: View {
             VStack(spacing: 4) {
                 if let strip, !strip.vertical || skipped == strip.images.count - 1 {
                     Toggle("底部指示条", isOn: $cleanup.homeIndicator)
-                    Text("适用于纯色或渐变平缓的背景。").font(.caption).foregroundStyle(.secondary)
+                    Text("适用于纯色或渐变平缓的背景。").font(.caption).foregroundStyle(Color.detailInk)
                 } else {
                     HStack(spacing: 4) {
                         cleanupSwitch("底部指示条", $cleanup.homeIndicator)
                         cleanupSwitch("滚动条", $cleanup.bar)
                     }
-                    Text("仅用相邻画面补全遮挡，效果取决于重叠范围。").font(.caption).foregroundStyle(.secondary)
+                    Text("优先用相邻画面补全，纯色边缘可自动修复。").font(.caption).foregroundStyle(Color.detailInk)
                 }
             }
         case .crop:
@@ -458,9 +542,9 @@ struct Editor: View {
                 }.font(.subheadline).frame(minHeight: 44)
             }
         case .frame:
-            frameOptions
+            FrameOptions(decoration: $decoration)
         case .watermark:
-            watermarkOptions
+            WatermarkOptions(watermark: $watermark)
         case .hide, .outline:
             HStack {
                 Text("拖动框选，再点「\(tool.rawValue)」恢复滚动").font(.caption)
@@ -471,166 +555,6 @@ struct Editor: View {
         }
     }
 
-    private var frameOptions: some View {
-        VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    frameOption(nil)
-                    ForEach(FrameDecoration.Style.allCases, id: \.self) { style in frameOption(style) }
-                }.padding(.vertical, 4)
-            }
-            if decoration != nil {
-                frameSegments("边框宽度", selection: Binding(
-                    get: { decoration?.thickness ?? .regular },
-                    set: { decoration?.thickness = $0 }
-                ), values: FrameDecoration.Thickness.allCases, title: { $0.title })
-                .accessibilityIdentifier("frameThickness")
-            }
-            if decoration?.style.isPhone == true {
-                frameSegments("屏幕样式", selection: Binding(
-                    get: { decoration?.screenStyle ?? .full },
-                    set: { decoration?.screen = $0 == .full ? nil : $0 }
-                ), values: FrameDecoration.Screen.allCases, title: { $0.title })
-                .accessibilityIdentifier("phoneScreenStyle")
-            }
-        }
-    }
-
-    private func frameSegments<Value: Hashable>(_ label: String, selection: Binding<Value>,
-                                                values: [Value], title: @escaping (Value) -> String) -> some View {
-        HStack(spacing: 2) {
-            ForEach(values, id: \.self) { value in
-                let selected = selection.wrappedValue == value
-                Button {
-                    selection.wrappedValue = value
-                } label: {
-                    Text(title(value))
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(Color.primary)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color(uiColor: .systemBackground))
-                                    .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier(title(value))
-            }
-        }
-        .padding(3)
-        .background(Color(uiColor: .tertiarySystemFill),
-                    in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
-    }
-
-    private var watermarkOptions: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("添加水印")
-                    .onTapGesture { watermark = watermark == nil ? Watermark() : nil }
-                    .accessibilityHidden(true)
-                Spacer()
-                Toggle("添加水印", isOn: Binding(
-                    get: { watermark != nil },
-                    set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
-                ))
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityLabel("添加水印")
-                .accessibilityIdentifier("watermarkEnabled")
-            }
-            if watermark != nil {
-                TextField("水印文字", text: Binding(
-                    get: { watermark?.text ?? "" },
-                    set: { watermark?.text = String($0.prefix(80)) }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .submitLabel(.done)
-                .accessibilityIdentifier("watermarkText")
-                HStack {
-                    Picker("颜色", selection: Binding(
-                        get: { watermark?.ink ?? .white },
-                        set: { watermark?.ink = $0 }
-                    )) {
-                        ForEach(Watermark.Ink.allCases, id: \.self) { ink in
-                            Text(ink.title).tag(ink)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("watermarkColor")
-                    Spacer()
-                    Picker("位置", selection: Binding(
-                        get: { watermark?.position ?? .bottomRight },
-                        set: { watermark?.position = $0 }
-                    )) {
-                        ForEach(Watermark.Position.allCases, id: \.self) { position in
-                            Text(position.title).tag(position)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("watermarkPosition")
-                }
-                HStack {
-                    Text("大小").font(.caption)
-                    Slider(value: Binding(
-                        get: { watermark?.size ?? 0.04 },
-                        set: { watermark?.size = $0 }
-                    ), in: 0.02...0.10, step: 0.005)
-                    .accessibilityLabel("水印大小")
-                    Text("透明度").font(.caption)
-                    Slider(value: Binding(
-                        get: { watermark?.opacity ?? 0.65 },
-                        set: { watermark?.opacity = $0 }
-                    ), in: 0.15...1, step: 0.05)
-                    .accessibilityLabel("水印透明度")
-                }
-            }
-        }
-    }
-
-    private func frameOption(_ style: FrameDecoration.Style?) -> some View {
-        let selected = decoration?.style == style
-        return Button {
-            if let style {
-                decoration = FrameDecoration(style: style, thickness: decoration?.thickness ?? .regular,
-                                             screen: style.isPhone ? decoration?.screen : nil)
-            } else {
-                decoration = nil
-            }
-        } label: {
-            VStack(spacing: 3) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(style.map { Color(cgColor: $0.color) } ?? Color.secondary.opacity(0.12))
-                        .frame(width: 44, height: 44)
-                    if let style, style.isPhone {
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(Color.black).frame(width: 25, height: 37)
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color.white).frame(width: 21, height: 31)
-                    } else if style != nil {
-                        Rectangle().fill(.white).frame(width: 25, height: 30)
-                    } else {
-                        Image(systemName: "xmark").foregroundStyle(.secondary)
-                    }
-                }
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lagoon : .secondary.opacity(0.45),
-                                                                         lineWidth: selected ? 2 : 1))
-                Text(style?.title ?? "无").font(.caption).fixedSize()
-            }.foregroundStyle(selected ? Color.lagoon : .primary)
-                .frame(minWidth: 48)
-        }.buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityIdentifier("frame-\(style?.rawValue ?? "none")")
-    }
-
     private func cleanupSwitch(_ title: String, _ value: Binding<Bool>) -> some View {
         VStack(spacing: 3) {
             Text(title).font(.subheadline)
@@ -639,36 +563,21 @@ struct Editor: View {
     }
 
     private func render() async {
-        guard appliedCleanup != cleanup || result == nil else {
+        guard loaded?.base.cleanup != cleanup else {
             working = false
             return
         }
         working = true
         failed = nil
         do {
-            let source = try await item.restore()
-            if case .photos(let inputs, let direction) = source {
-                let prepared = try await PhotoStrip.prepare(inputs, direction: direction, cleanup: cleanup)
-                let image = try await prepared.compose(manualCuts ?? prepared.automatic)
-                try Task.checkCancellation()
-                strip = prepared
-                result = UIImage(cgImage: image)
-                skipped = prepared.unmatched
-            } else {
-                let (image, count, rows) = try await source.renderForReview(cleanup)
-                try Task.checkCancellation()
-                result = UIImage(cgImage: image)
-                reviewRows = rows
-                reviewIndex = 0
-                #if DEBUG
-                Logger().debug("Unmatched capture frames: \(count)")
-                #endif
-            }
-            appliedCleanup = cleanup
+            let base = try await item.renderBase(cleanup: cleanup, cuts: manualCuts)
+            try Task.checkCancellation()
+            loaded = LoadedImage(base)
+            reviewIndex = 0
         } catch {
             if Task.isCancelled { return }
-            if let appliedCleanup, result != nil {
-                cleanup = appliedCleanup
+            if let loaded {
+                cleanup = loaded.base.cleanup
                 message = "更新失败，已保留之前的预览。\n" + error.localizedDescription
             } else {
                 failed = error.localizedDescription
@@ -681,10 +590,18 @@ struct Editor: View {
         if !thumbnail, !preview, top == 0, bottom == 0, marks.isEmpty, !hasDecoration { return image }
         let w = image.size.width
         let h = image.size.height
-        let cropTop = floor(h * top)
-        let visibleHeight = max(1, floor(h * (1 - top - bottom)))
+        var cropTop = floor(h * top)
+        var visibleHeight = max(1, floor(h * (1 - top - bottom)))
+        if !isWebPage, cropTop == 0, let decoration, let source = image.cgImage {
+            let status = CGFloat(decoration.capturedStatusHeight(in: source))
+            if status > 0, visibleHeight > status + w,
+               !marks.contains(where: { $0.rect.minY * h < status + w / 120 }) {
+                cropTop += status
+                visibleHeight -= status
+            }
+        }
         let contentSize = CGSize(width: w, height: visibleHeight)
-        let layout = decoration?.layout(for: contentSize)
+        let layout = decoration?.layout(for: contentSize, source: marks.isEmpty ? image.cgImage : nil, cropTop: Int(cropTop))
         let canvas = layout?.size ?? contentSize
         let content = layout?.content ?? CGRect(origin: .zero, size: contentSize)
         let format = UIGraphicsImageRendererFormat()
@@ -696,8 +613,14 @@ struct Editor: View {
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             let ctx = renderer.cgContext
             ctx.scaleBy(x: scale, y: scale)
-            if let decoration, let layout { decoration.draw(in: ctx, layout: layout) }
+            if let decoration, let layout {
+                decoration.draw(in: ctx, layout: layout, source: image.cgImage, cropTop: Int(cropTop))
+            }
             ctx.saveGState()
+            if let layout, layout.content.minY == layout.screen.minY, layout.screenRadius > 0 {
+                ctx.addPath(layout.screenPath)
+                ctx.clip()
+            }
             ctx.clip(to: content)
             ctx.translateBy(x: content.minX, y: content.minY - cropTop)
             image.draw(at: .zero)
@@ -723,17 +646,12 @@ struct Editor: View {
         guard !text.isEmpty else { return }
         let available = watermark.availableRect(in: content)
         guard available.width > 0, available.height > 0 else { return }
-        let color: UIColor
-        switch watermark.ink {
-        case .white: color = .white
-        case .black: color = .black
-        case .mint: color = UIColor(red: 0.40, green: 0.92, blue: 0.76, alpha: 1)
-        }
+        let color = watermark.textColor
         func label(fontSize: CGFloat) -> NSAttributedString {
             NSAttributedString(string: text, attributes: [
                 .font: UIFont.systemFont(ofSize: max(0.1, fontSize), weight: .semibold),
                 .foregroundColor: color,
-                .strokeColor: watermark.ink == .black ? UIColor.white : UIColor.black,
+                .strokeColor: watermark.needsLightOutline ? UIColor.white : UIColor.black,
                 .strokeWidth: -2
             ])
         }
@@ -790,6 +708,356 @@ struct Editor: View {
     }
 }
 
+// Separate view bodies keep the editor's layout stack small on iPhone.
+private struct EditorToolRow: View {
+    let items: [Tool]
+    let minWidth: CGFloat
+    let tool: Tool?
+    let select: (Tool) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // iOS 18 can evaluate lazy ForEach content off the main actor while
+            // measuring ViewThatFits. Build these fixed controls eagerly instead.
+            if items.contains(.join) { toolButton(.join, minWidth: minWidth) }
+            if items.contains(.clean) { toolButton(.clean, minWidth: minWidth) }
+            if items.contains(.crop) { toolButton(.crop, minWidth: minWidth) }
+            if items.contains(.hide) { toolButton(.hide, minWidth: minWidth) }
+            if items.contains(.outline) { toolButton(.outline, minWidth: minWidth) }
+            if items.contains(.frame) { toolButton(.frame, minWidth: minWidth) }
+            if items.contains(.watermark) { toolButton(.watermark, minWidth: minWidth) }
+        }
+    }
+
+    private func toolButton(_ item: Tool, minWidth: CGFloat) -> some View {
+        let selected = tool == item
+        return Button {
+            select(item)
+        } label: {
+            toolLabel(item.rawValue, symbol: item.symbol, minWidth: minWidth)
+                .foregroundStyle(selected ? Color.flatAction : Color.toolInk.opacity(colorScheme == .dark ? 1 : 0.76))
+                .background((colorScheme == .dark ? Color.saveFill.opacity(0.45) : Color.actionFill).opacity(selected ? 1 : 0),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(selected ? "收起选项，恢复滚动" : "展开选项")
+        .accessibilityIdentifier(item == .frame ? "frameTool" : item == .watermark ? "watermarkTool" : item.rawValue)
+    }
+}
+
+@MainActor
+private func toolLabel(_ title: String, symbol: String, minWidth: CGFloat = 44) -> some View {
+    VStack(spacing: 2.5) {
+        Image(systemName: symbol)
+            .resizable().scaledToFit()
+            .fontWeight(.medium)
+            .frame(width: 21, height: 21)
+        Text(title).font(.caption.weight(.medium)).fixedSize()
+    }
+    .padding(.vertical, 6)
+    .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 54)
+    .contentShape(Rectangle())
+}
+
+private struct FrameOptions: View {
+    @Binding var decoration: FrameDecoration?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    frameOption(nil, heading: "背景")
+                    frameOption(.white)
+                    frameOption(.black)
+                    frameOption(.mint)
+                    frameOption(.graphitePhone, heading: "外壳")
+                        .overlay(alignment: .leading) { Divider().padding(.vertical, 6) }
+                    frameOption(.silverPhone)
+                }
+                .padding(.vertical, 2)
+            }
+            .defaultScrollAnchor(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            if decoration != nil {
+                frameSegments("边框", selection: Binding(
+                    get: { decoration?.thickness ?? .regular },
+                    set: { decoration?.thickness = $0 }
+                ), values: FrameDecoration.Thickness.allCases, title: { $0.title })
+                .accessibilityIdentifier("frameThickness")
+            }
+            if decoration?.style.isPhone == true {
+                frameSegments("屏幕", selection: Binding(
+                    get: { decoration?.screenStyle ?? .full },
+                    set: { decoration?.screen = $0 == .full ? nil : $0 }
+                ), values: FrameDecoration.Screen.allCases, title: { $0.title })
+                .accessibilityIdentifier("phoneScreenStyle")
+            }
+        }
+    }
+
+    private func frameSegments<Value: Hashable>(_ label: String, selection: Binding<Value>,
+                                                values: [Value], title: @escaping (Value) -> String) -> some View {
+        HStack(spacing: 12) {
+            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Color.detailInk).fixedSize()
+            HStack(spacing: 2) {
+                ForEach(values, id: \.self) { value in
+                    let selected = selection.wrappedValue == value
+                    Button {
+                        selection.wrappedValue = value
+                    } label: {
+                        Text(title(value))
+                            .font(.subheadline.weight(selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Color.flatAction : Color.toolInk)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(Color.controlFill)
+                                        .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier(title(value))
+                }
+            }
+            .padding(3)
+            .background(colorScheme == .dark ? Color.black.opacity(0.23) : Color(uiColor: .tertiarySystemFill),
+                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+
+    private var miniPage: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            RoundedRectangle(cornerRadius: 1).fill(Color(red: 0.1, green: 0.55, blue: 0.49)).frame(height: 7)
+            Capsule().frame(height: 1.5)
+            Capsule().frame(width: 7, height: 1.5)
+        }
+        .foregroundStyle(.gray)
+        .padding(.horizontal, 2)
+        .frame(width: 16, height: 26)
+        .background(.white, in: RoundedRectangle(cornerRadius: 3))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.black.opacity(0.24), lineWidth: 0.7))
+        .accessibilityHidden(true)
+    }
+
+    private func frameOption(_ style: FrameDecoration.Style?, heading: String? = nil) -> some View {
+        VStack(spacing: 3) {
+            Text(heading ?? " ")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.detailInk)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHidden(heading == nil)
+            frameButton(style)
+        }
+        .containerRelativeFrame(.horizontal) { width, _ in max(48, width / 6) }
+    }
+
+    private func frameButton(_ style: FrameDecoration.Style?) -> some View {
+        let selected = decoration?.style == style
+        return Button {
+            if let style {
+                decoration = FrameDecoration(style: style, thickness: decoration?.thickness ?? .regular,
+                                             screen: style.isPhone ? decoration?.screen : nil)
+            } else {
+                decoration = nil
+            }
+        } label: {
+            VStack(spacing: 2) {
+                let tile = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                ZStack {
+                    tile.fill(Color.secondary.opacity(0.12))
+                    if let style {
+                        if style.isPhone {
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(Color(cgColor: style.color))
+                                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.38)))
+                                .frame(width: 24, height: 34)
+                            RoundedRectangle(cornerRadius: 5).fill(.black).frame(width: 19, height: 29)
+                        } else {
+                            tile.fill(Color(cgColor: style.color))
+                        }
+                        miniPage
+                    } else {
+                        Image(systemName: "xmark").font(.body).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .overlay(tile.strokeBorder(selected ? Color.flatAction : Color.secondary.opacity(0.45),
+                                           lineWidth: selected ? 2 : 1))
+                Text(style?.title ?? "无").font(.caption.weight(selected ? .semibold : .regular)).fixedSize()
+            }
+            .foregroundStyle(selected ? Color.flatAction : Color.toolInk)
+            .frame(minWidth: 44)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("frame-\(style?.rawValue ?? "none")")
+    }
+}
+
+private struct WatermarkOptions: View {
+    @Binding var watermark: Watermark?
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var editingWatermark: Bool
+
+    private var watermarkField: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return HStack(spacing: 8) {
+            Image(systemName: "textformat")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("输入水印文字", text: Binding(
+                get: { watermark?.text ?? "" },
+                set: { watermark?.text = String($0.prefix(80)) }
+            ))
+            .textFieldStyle(.plain)
+            .focused($editingWatermark)
+            .submitLabel(.done)
+            .autocorrectionDisabled()
+            .accessibilityLabel("水印文字")
+            .accessibilityIdentifier("watermarkText")
+            if editingWatermark, watermark?.text.isEmpty == false {
+                Button {
+                    watermark?.text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清空水印文字")
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, editingWatermark ? 0 : 12)
+        .frame(minHeight: 44)
+        .background(colorScheme == .dark ? Color.controlFill : Color(uiColor: .tertiarySystemFill), in: shape)
+        .overlay(shape.strokeBorder(editingWatermark ? Color.flatAction : Color.secondary.opacity(0.2)))
+    }
+
+    private func inkButton(_ ink: Watermark.Ink) -> some View {
+        let selected = watermark?.customColor == nil && watermark?.ink == ink
+        return Button {
+            watermark?.select(ink)
+        } label: {
+            Circle().fill(Color(uiColor: ink.color))
+                .overlay(Circle().strokeBorder(Color.secondary.opacity(0.4)))
+                .frame(width: 26, height: 26)
+                .overlay {
+                    if selected {
+                        Image(systemName: "checkmark").font(.caption.bold())
+                            .foregroundStyle(ink == .white || ink == .mint ? Color.black : .white)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ink.title)
+        .accessibilityIdentifier("watermarkColor-" + ink.rawValue)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var watermarkColors: some View {
+        HStack(spacing: 0) {
+            inkButton(.teal)
+            inkButton(.white)
+            inkButton(.black)
+            inkButton(.mint)
+            ColorPicker("自定义水印颜色", selection: Binding<CGColor>(
+                get: { (watermark?.textColor ?? Watermark.Ink.teal.color).cgColor },
+                set: { if let rgb = Watermark.RGB($0) { watermark?.customColor = rgb } }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .frame(width: 44, height: 44)
+            .accessibilityIdentifier("watermarkCustomColor")
+            .accessibilityAddTraits(watermark?.customColor == nil ? [] : .isSelected)
+        }
+    }
+
+    private var watermarkPosition: some View {
+        Picker("位置", selection: Binding(
+            get: { watermark?.position ?? .bottomRight },
+            set: { watermark?.position = $0 }
+        )) {
+            ForEach(Watermark.Position.allCases, id: \.self) { position in
+                Text(position.title).tag(position)
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("watermarkPosition")
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("添加水印")
+                    .font(.subheadline.weight(.semibold))
+                    .onTapGesture { watermark = watermark == nil ? Watermark() : nil }
+                    .accessibilityHidden(true)
+                Spacer()
+                Toggle("添加水印", isOn: Binding(
+                    get: { watermark != nil },
+                    set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("添加水印")
+                .accessibilityIdentifier("watermarkEnabled")
+            }
+            if watermark != nil {
+                watermarkField
+                if editingWatermark {
+                    HStack {
+                        Text("\(watermark?.text.count ?? 0) / 80")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("完成") { editingWatermark = false }
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityIdentifier("finishWatermark")
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) {
+                            watermarkColors
+                            Spacer(minLength: 0)
+                            watermarkPosition.fixedSize()
+                        }
+                        VStack(spacing: 0) {
+                            watermarkColors
+                            watermarkPosition
+                        }
+                    }
+                    HStack {
+                        Text("大小").font(.caption)
+                        Slider(value: Binding(
+                            get: { watermark?.size ?? 0.04 },
+                            set: { watermark?.size = $0 }
+                        ), in: 0.02...0.10, step: 0.005)
+                        .accessibilityLabel("水印大小")
+                        Text("透明度").font(.caption)
+                        Slider(value: Binding(
+                            get: { watermark?.opacity ?? 0.65 },
+                            set: { watermark?.opacity = $0 }
+                        ), in: 0.15...1, step: 0.05)
+                        .accessibilityLabel("水印透明度")
+                    }
+                }
+            }
+        }
+    }
+}
 
 private extension View {
     @ViewBuilder func squarePreviewEdges() -> some View {

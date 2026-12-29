@@ -236,3 +236,51 @@ func topCornersFollowLocalBackground(mask: Int) throws {
         #expect(result.pixels[start - 8...start + 8].allSatisfy { $0 & 0xffffff == 0xffffff })
     }
 }
+
+@Test(arguments: [false, true], [false, true])
+func longScrollTrackOutsideOverlap(enabled: Bool, dark: Bool) throws {
+    let bg: UInt32 = dark ? 0 : 0xffffff
+    var pixels = [UInt32](repeating: bg, count: 390 * 844)
+    for y in 110..<680 {
+        for x in 385...387 { pixels[y * 390 + x] = 0x919191 }
+    }
+    for y in 700..<795 { pixels[y * 390 + 386] = 0xff0000 }
+    for y in 800..<808 { pixels[y * 390 + 386] = 0x919191 }
+    let input = try Frame(Stitcher.image(pixels, width: 390))
+    var stitch = Stitcher(Cleanup(bar: enabled, dot: false))
+    try stitch.append(input)
+    let result = try Frame(stitch.image())
+    let expected = enabled ? (dark ? 0 : 255) : 145
+    #expect((110..<680).allSatisfy { result.gray(386, $0) == expected })
+    #expect(result.gray(386, 720) == input.gray(386, 720))
+    #expect(result.gray(386, 805) == input.gray(386, 805))
+}
+
+@Test func recordingEdgeOnlyRepairsLongFringeOnFlatMargin() throws {
+    var frame = try sample(0, flat: true)
+    frame.pixels = Array(repeating: 0, count: frame.width * frame.height)
+    for y in 39..<315 {
+        frame.pixels[y * 240] = y < 187 ? 0x461810 : 0x653020
+        frame.pixels[y * 240 + 1] = 0x1e0804
+        frame.pixels[y * 240 + 8] = 0xffffff
+    }
+    let original = frame.pixels
+    frame.fillStatusBarCorners()
+    for y in 39..<315 {
+        #expect(frame.pixels[y * 240] == 0)
+        #expect(frame.pixels[y * 240 + 1] == 0)
+        #expect(frame.pixels[y * 240 + 8] == 0xffffff)
+    }
+    // Preserve a solid rule, a short accent and a textured margin.
+    for variant in 0...2 {
+        frame.pixels = original
+        for y in 39..<315 {
+            if variant == 0 { frame.pixels[y * 240] = 0xff0000 }
+            if variant == 1 && y > 70 { frame.pixels[y * 240] = 0 }
+            if variant == 2 { frame.pixels[y * 240 + 4] = 0xffffff }
+        }
+        let before = frame.pixels
+        frame.fillStatusBarCorners()
+        #expect(frame.pixels == before)
+    }
+}

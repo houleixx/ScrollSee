@@ -19,6 +19,14 @@ struct PhotoStrip: Sendable {
         try Self(data, direction: direction, cleanup: cleanup)
     }
 
+    init(direction: JoinDirection, images: [CGImage], automatic: [Range<Int>], unmatched: Int, duplicates: Int) {
+        self.direction = direction
+        self.images = images
+        self.automatic = automatic
+        self.unmatched = unmatched
+        self.duplicates = duplicates
+    }
+
     init(_ data: [Data], direction: JoinDirection, cleanup: Cleanup) throws {
         self.direction = direction
         let vertical = direction == .vertical
@@ -81,6 +89,7 @@ struct PhotoStrip: Sendable {
             if vertical {
                 let signature = frame.signature
                 let masks = frame.overlays(cleanup)
+                if cleanup.bar { frame.cleanScrollTrack() }
                 if let old = previous {
                     let i = ranges.count - 1
                     if let dy = Stitcher.offset(

@@ -359,4 +359,65 @@
             #expect(frame.pixels == original)
         }
     }
+
+    @Test(arguments: [JoinDirection.vertical, .horizontal])
+    func reopenRecentBaseImage(direction: JoinDirection) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let frames = try [0, 300].map { offset in
+            let data = NSMutableData()
+            let destination = try #require(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, try screenshot(offset), nil)
+            try #require(CGImageDestinationFinalize(destination))
+            return data as Data
+        }
+        var item = try await Recent.store(.photos(frames, direction: direction), in: root)
+        let first = try await item.renderBase(cleanup: Cleanup(), cuts: nil)
+        #expect(first.strip?.images.count == 2)
+        item.state.edits.top = 0.1
+        try item.write()
+        let reopened = try Recent.read(item.id)
+        let same = try await reopened.renderBase(cleanup: Cleanup(), cuts: nil)
+        #expect(same.image === first.image)
+        let cuts = [0..<100, 0..<150]
+        let adjusted = try await reopened.renderBase(cleanup: Cleanup(), cuts: cuts)
+        #expect((direction == .vertical ? adjusted.image.height : adjusted.image.width) == 250)
+        item.state.edits.cuts = cuts
+        try item.write()
+        let edited = try Recent.read(item.id)
+        let warm = try await edited.renderBase(cleanup: Cleanup(), cuts: edited.state.edits.cuts)
+        #expect(warm.image === adjusted.image)
+        let strip = try #require(warm.strip)
+        let nextCuts = [0..<110, 20..<160]
+        let next = try await strip.compose(nextCuts)
+        item.state.edits.cuts = nextCuts
+        try item.write()
+        let rebuilt = try await Recent.read(item.id).renderBase(cleanup: Cleanup(), cuts: nextCuts)
+        #expect(rebuilt.image !== adjusted.image)
+        let expected = try Frame(next)
+        let actual = try Frame(rebuilt.image)
+        #expect(actual.pixels == expected.pixels)
+        // Simulate a new process. With the input missing only a disk hit can succeed.
+        let input = item.id.appending(path: "image-0")
+        try FileManager.default.removeItem(at: input)
+        item.evictMemory()
+        let cold = try await Recent.read(item.id).renderBase(cleanup: Cleanup(), cuts: nextCuts)
+        #expect(try Frame(cold.image).pixels == expected.pixels)
+        let restoredStrip = try #require(cold.strip)
+        #expect(restoredStrip.automatic == strip.automatic)
+        #expect(try Frame(restoredStrip.image(cuts)).pixels == Frame(adjusted.image).pixels)
+        #expect(await item.diskBase(cleanup: Cleanup(), cuts: cuts) == nil)
+        #expect(await item.diskBase(cleanup: Cleanup(bar: false), cuts: nextCuts) == nil)
+        try frames[0].write(to: input)
+        try Data([0]).write(to: item.diskFolder.appending(path: "0.png"))
+        item.evictMemory()
+        let repaired = try await item.renderBase(cleanup: Cleanup(), cuts: nextCuts)
+        #expect(try Frame(repaired.image).pixels == expected.pixels)
+        let changed = try await reopened.renderBase(cleanup: Cleanup(bar: false), cuts: nextCuts)
+        #expect(changed.image !== rebuilt.image)
+        try item.delete()
+        #expect(await item.diskBase(cleanup: Cleanup(bar: false), cuts: nextCuts) == nil)
+        #expect(!FileManager.default.fileExists(atPath: item.diskFolder.path))
+        #expect(item.cachedBase(cleanup: Cleanup(bar: false), cuts: nextCuts) == nil)
+    }
 #endif

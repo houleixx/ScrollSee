@@ -15,13 +15,16 @@ struct Home: View {
     @State private var folders = [URL]()
     @State private var recent = [Recent]()
     @State private var current: Recent?
+    @State private var openedAutomatically = false
     @State private var revealedRow: URL?
     @State private var deleting: Recent?
     @State private var loading = false
     @State private var error: String?
-    @State private var notified = false
+    @State private var showNotificationButton = false
     @State private var recording = false
     @State private var tutorial = false
+    @State private var shareGuide = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showWeb = false
     @State private var sharedWebURL: URL?
     @State private var webResult: Recent?
@@ -40,11 +43,12 @@ struct Home: View {
                                         argument: "录制已开始，请切换到要截图的 App，缓慢向上滑动。")
                                 }
                             }
-                        Button { showWeb = true } label: {
-                            row("globe", "网页截图", "输入网址或从浏览器分享")
-                        }.buttonStyle(HomePressStyle()).accessibilityIdentifier("webCapture")
-                        Text("从相册导入").font(.headline).padding(.bottom, -8)
+                        Text("截图工具").font(.headline).padding(.bottom, -8)
+                            .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 10) {
+                            Button { showWeb = true } label: {
+                                row("globe", "网页截图", "输入网址或从浏览器分享")
+                            }.accessibilityIdentifier("webCapture")
                             PhotosPicker(
                                 selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
                                 matching: .images
@@ -65,17 +69,29 @@ struct Home: View {
                         RecentRow(item: item, revealed: $revealedRow) { open(item) } delete: { deleting = item }
                             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
                     }
-                    VStack(alignment: .leading, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 15) {
-                            Text("从控制中心开始").font(.headline)
-                            step(1, "长按屏幕录制，选择 ScrollSee。")
-                            step(2, "开始直播，在目标页面缓慢向上滑动。")
-                            step(3, "点红色标记结束录屏，再点通知看长图。")
-                        }.padding(.vertical, 4)
+                    VStack(spacing: 4) {
+                        Group {
+                            if typeSize > .xLarge {
+                                VStack(spacing: 0) {
+                                    controlCenterHelp
+                                    webShareHelp
+                                }
+                            } else {
+                                HStack(spacing: 12) {
+                                    controlCenterHelp
+                                    Divider().frame(height: 16)
+                                    webShareHelp
+                                }
+                            }
+                        }
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.actionInk)
+                        .buttonStyle(HomePressStyle())
                         Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     }
-                    .listRowInsets(EdgeInsets(top: recent.isEmpty ? 20 : 10, leading: 20, bottom: 14, trailing: 20))
+                    .listRowInsets(EdgeInsets(top: recent.isEmpty ? 14 : 4, leading: 20, bottom: 24, trailing: 20))
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -103,7 +119,7 @@ struct Home: View {
                         .onTapGesture { pendingPhotos = [] }
                         .transition(.opacity)
                         .accessibilityHidden(true)
-                    JoinPicker(inputs: pendingPhotos) { direction in
+                    JoinPicker { direction in
                         let photos = pendingPhotos
                         pendingPhotos = []
                         if let direction { load { .photos(photos, direction: direction) } }
@@ -113,7 +129,25 @@ struct Home: View {
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: chooseDirection)
-        .tint(.lagoon)
+        .tint(.flatAction)
+        #if DEBUG && targetEnvironment(simulator)
+        .task {
+            let fromRecents = ProcessInfo.processInfo.arguments.contains("-recentFixture")
+            guard fromRecents || ProcessInfo.processInfo.arguments.contains("-toolbarFixture") else { return }
+            let size = CGSize(width: 360, height: 1800)
+            let data = UIGraphicsImageRenderer(size: size).pngData { canvas in
+                UIColor.black.setFill()
+                canvas.fill(CGRect(origin: .zero, size: size))
+            }
+            if let item = try? await Recent.store(.webPage(data), in: FileManager.default.temporaryDirectory) {
+                if fromRecents {
+                    recent = [item]
+                } else {
+                    open(item)
+                }
+            }
+        }
+        #endif
         .task { Inbox.removeAbandonedCaptures() }
         .task(id: phase) {
             guard phase == .active else { return }
@@ -121,7 +155,7 @@ struct Home: View {
             // A notification tap may reach the delegate just after activation.
             try? await Task.sleep(for: .milliseconds(250))
             while !Task.isCancelled {
-                if current == nil && !loading && !tutorial && !showWeb && !chooseDirection {
+                if current == nil && !loading && !tutorial && !shareGuide && !showWeb && !chooseDirection {
                     refresh()
                 }
                 // The extension can finish after Home becomes active, even without notification permission.
@@ -130,6 +164,9 @@ struct Home: View {
         }
         .onChange(of: notifications.requestedCapture) {
             if phase == .active, notifications.requestedCapture != nil { refresh() }
+        }
+        .sheet(isPresented: $shareGuide, onDismiss: refresh) {
+            WebShareGuide()
         }
         .fullScreenCover(isPresented: $tutorial, onDismiss: refresh) {
             Tutorial { tutorial = false }
@@ -162,7 +199,7 @@ struct Home: View {
             folders = []
             refresh()
         }) { item in
-            Editor(item: item)
+            Editor(item: item, newRecording: openedAutomatically)
         }
         .alert("删除这张截图？", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
@@ -240,26 +277,17 @@ struct Home: View {
         .accessibilityLabel("使用教程")
     }
 
+    @ViewBuilder
     private var notificationAction: some View {
-        Group {
-            if notified {
-                Button {
-                    Task { await openNotificationSettings() }
-                } label: {
-                    Image(systemName: "bell").font(.headline)
-                        .frame(width: 44, height: 44).actionSurface(Circle())
-                }
-                .accessibilityLabel("系统通知设置")
-            } else {
-                Button {
-                    Task { await checkNotifications(fromButton: true) }
-                } label: {
-                    Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
-                        .fixedSize().padding(.horizontal, 8)
-                        .frame(minHeight: 44).actionSurface(Capsule())
-                }
-                .accessibilityLabel("开启完成通知")
+        if showNotificationButton {
+            Button {
+                Task { await checkNotifications(fromButton: true) }
+            } label: {
+                Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
+                    .fixedSize().padding(.horizontal, 8)
+                    .frame(minHeight: 44).actionSurface(Capsule())
             }
+            .accessibilityLabel("开启完成通知")
         }
     }
 
@@ -288,25 +316,33 @@ struct Home: View {
         .accessibilityIdentifier("appearanceMode")
     }
 
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(String(number)).font(.footnote.bold()).foregroundStyle(Color.lagoon)
-                .frame(width: 25, height: 25).background(Color.lagoon.opacity(0.11), in: Circle())
-            Text(text).font(.subheadline).foregroundStyle(Color.primary.opacity(0.74))
+    private var controlCenterHelp: some View {
+        Button { tutorial = true } label: {
+            Label("控制中心教程", systemImage: "record.circle")
+                .frame(minHeight: 44).contentShape(Rectangle())
         }
+        .accessibilityIdentifier("controlCenterTutorial")
+    }
+
+    private var webShareHelp: some View {
+        Button { shareGuide = true } label: {
+            Label("网页分享教程", systemImage: "square.and.arrow.up")
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("webShareTutorial")
     }
 
     nonisolated private func row(_ icon: String, _ title: String, _ caption: String) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon).font(.title3.weight(.medium)).frame(width: 44, height: 44)
-                .foregroundStyle(Color.onLagoon).background(
-                    Color.lagoon, in: RoundedRectangle(cornerRadius: 13))
+                .foregroundStyle(Color.iconInk).background(
+                    Color.iconFill, in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(Color.primary)
                 Text(caption).font(.subheadline).foregroundStyle(Color.primary.opacity(0.78))
             }.multilineTextAlignment(.leading)
             Spacer()
-            Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.actionInk)
+            Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.chevronInk)
         }.padding().entrySurface().contentShape(Rectangle())
     }
 
@@ -360,8 +396,9 @@ struct Home: View {
             lastOpenedRecording = max(lastOpenedRecording, item.state.created.timeIntervalSince1970)
             Inbox.markOpened(item.id)
             // Returning to the app can race a scheduled end-of-broadcast alert.
-            if !automatically { clearNotices(for: item) }
+            clearNotices(for: item)
         }
+        openedAutomatically = automatically
         current = item
     }
 
@@ -392,16 +429,32 @@ struct Home: View {
             try? summary.write(to: root.appendingPathComponent("notice-status.txt"), atomically: true, encoding: .utf8)
         }
         #endif
-        if settings.authorizationStatus == .notDetermined {
-            notified = (try? await center.requestAuthorization(options: [.alert])) == true
+        guard !Task.isCancelled else { return }
+        var status = settings.authorizationStatus
+        #if DEBUG && targetEnvironment(simulator)
+        switch UserDefaults.standard.string(forKey: "notificationStatusForUITests") {
+        case "authorized": status = .authorized
+        case "denied": status = .denied
+        default: break
+        }
+        #endif
+        if status == .notDetermined {
+            let granted = try? await center.requestAuthorization(options: [.alert])
+            guard !Task.isCancelled else { return }
+            showNotificationButton = granted != true
         } else {
-            notified = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
-                && settings.alertStyle != .none
-            if fromButton && !notified { await openNotificationSettings() }
+            showNotificationButton = status == .denied
+            if fromButton && showNotificationButton { await openNotificationSettings() }
         }
     }
 
     private func refresh() {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-recentFixture") {
+            if let url = recent.first?.id, let item = try? Recent.read(url) { recent = [item] }
+            return
+        }
+        #endif
         // The extension creates its pending directory only after the system countdown.
         // Ignore old directories left behind by interrupted broadcasts.
         let started = Inbox.sessions("pending").compactMap {
@@ -414,7 +467,7 @@ struct Home: View {
             folders = urls
             recent = urls.compactMap { try? Recent.read($0) }.sorted { $0.state.created > $1.state.created }
         }
-        guard !tutorial, !showWeb, !loading, !chooseDirection, deleting == nil else { return }
+        guard !tutorial, !shareGuide, !showWeb, !loading, !chooseDirection, deleting == nil else { return }
         if let id = notifications.requestedCapture {
             let requested = recent.first { $0.id.deletingPathExtension().lastPathComponent + ".pending" == id }
             if let current {
@@ -544,6 +597,22 @@ private struct RecentRow: View {
         delete()
     }
 
+    @ViewBuilder
+    private var saveStatus: some View {
+        switch item.state.status {
+        case .draft:
+            HStack(spacing: 6) {
+                Circle().frame(width: 6, height: 6).accessibilityHidden(true)
+                Text("未保存 · 点击继续")
+            }
+            .foregroundStyle(Color.draftInk)
+        case .edited:
+            Text("已编辑，待保存").foregroundStyle(Color.lagoon)
+        case .saved:
+            Text("已保存").foregroundStyle(Color.savedInk)
+        }
+    }
+
     private var entry: some View {
         Button {
             if revealed != nil { revealed = nil } else { open() }
@@ -562,10 +631,10 @@ private struct RecentRow: View {
                     Text(item.state.created.formatted(date: .numeric, time: .shortened))
                         .font(.subheadline.weight(.semibold))
                         .minimumScaleFactor(0.85)
-                    Text(item.state.status).font(.footnote).foregroundStyle(Color.lagoon)
+                    saveStatus.font(.footnote.weight(.medium))
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.actionInk)
+                Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(Color.chevronInk)
             }
             .multilineTextAlignment(.leading)
             .padding(12).entrySurface().contentShape(Rectangle())
@@ -574,17 +643,6 @@ private struct RecentRow: View {
         .accessibilityIdentifier("recentCapture")
         .accessibilityAction(named: "删除", confirmDeletion)
     }
-}
-
-private extension Color {
-    static let actionInk = Color(uiColor: UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.55, green: 1, blue: 0.89, alpha: 1)
-            : UIColor(red: 0, green: 0.32, blue: 0.29, alpha: 1)
-    })
-    static let onLagoon = Color(uiColor: UIColor { trait in
-        trait.userInterfaceStyle == .dark ? .black : .white
-    })
 }
 
 private struct HomePressStyle: ButtonStyle {
@@ -598,14 +656,14 @@ private var entryShape: RoundedRectangle { RoundedRectangle(cornerRadius: 18) }
 private extension View {
     func actionSurface<S: InsettableShape>(_ shape: S) -> some View {
         foregroundStyle(Color.actionInk)
-            .background(Color.lagoon.opacity(0.12), in: shape)
-            .overlay(shape.strokeBorder(Color.actionInk.opacity(0.28)))
+            .background(Color.actionFill, in: shape)
+            .overlay(shape.strokeBorder(Color.actionEdge))
             .contentShape(shape)
     }
 
     nonisolated func entrySurface() -> some View {
         let shape = entryShape
-        return background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
-            .overlay(shape.strokeBorder(Color.actionInk.opacity(0.26)))
+        return background(Color.panel, in: shape)
+            .overlay(shape.strokeBorder(Color.cardEdge))
     }
 }

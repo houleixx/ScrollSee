@@ -79,6 +79,65 @@ struct Frame {
         return masks
     }
 
+    // A scrollbar can stay in both frames or fall outside the overlap.
+    // Only fill long narrow neutral runs on matching, flat side margins.
+    // Keep the original masks so overlap repair still takes precedence.
+    mutating func cleanScrollTrack() {
+        let w = width
+        guard w >= 200, height > w else { return }
+        let pad = max(1, w / 500)
+        let edge = w - max(1, w / 600) - 1
+        let inner = w - max(6, w / 40)
+        let minimum = max(12, w / 14)
+        var start = 0
+        var direction = 0
+        func similar(_ a: UInt32, _ b: UInt32, tolerance: Int) -> Bool {
+            for shift in [0, 8, 16] {
+                if abs(Int((a >> shift) & 255) - Int((b >> shift) & 255)) > tolerance { return false }
+            }
+            return true
+        }
+        func stripe(_ y: Int) -> Int {
+            let row = y * w
+            let background = pixels[row + inner]
+            guard similar(background, pixels[row + edge], tolerance: 14) else { return 0 }
+            let base = gray(inner, y)
+            var first = edge, last = inner, peak = 0
+            for x in (inner + 1)..<edge {
+                let delta = gray(x, y) - base
+                if abs(delta) < 18 { continue }
+                first = min(first, x)
+                last = x
+                if abs(delta) > abs(peak) { peak = delta }
+            }
+            guard abs(peak) >= 24, last - first + 1 <= max(3, w / 75),
+                  (first + last) / 2 >= w - max(4, w / 60),
+                  abs((first + last) / 2 - (w - max(2, w / 100))) <= max(1, w / 200) else { return 0 }
+            let ink = pixels[row + (first + last) / 2]
+            let r = Int(ink & 255), g = Int((ink >> 8) & 255), b = Int((ink >> 16) & 255)
+            guard max(r, g, b) - min(r, g, b) < 38 else { return 0 }
+            return peak.signum()
+        }
+        for y in 0...height {
+            let next = y < height ? stripe(y) : 0
+            if next == direction { continue }
+            if direction != 0, y - start >= minimum, y - start < height * 9 / 10 {
+                for line in max(0, start - pad)..<min(height, y + pad) {
+                    let row = line * w
+                    let background = pixels[row + inner]
+                    guard similar(background, pixels[row + edge], tolerance: 14) else { continue }
+                    if line < start || line >= y {
+                        guard (inner...edge).allSatisfy({ similar(background, pixels[row + $0], tolerance: 30) })
+                        else { continue }
+                    }
+                    for x in (inner + 1)..<edge { pixels[row + x] = background }
+                }
+            }
+            start = y
+            direction = next
+        }
+    }
+
     // Relative luminance keeps the dimmed button visible on dark backgrounds.
     // Sample around the whole centre, tolerating one noisy sector and a soft halo.
     private func assistiveTouchMask() -> CGRect? {
@@ -208,6 +267,12 @@ extension Frame {
 }
 
 extension Frame {
+    private static func distance(_ a: UInt32, _ b: UInt32) -> Int {
+        max(abs(Int(a & 255) - Int(b & 255)),
+            abs(Int((a >> 8) & 255) - Int((b >> 8) & 255)),
+            abs(Int((a >> 16) & 255) - Int((b >> 16) & 255)))
+    }
+
     // Screen recordings may already contain a rounded screen mask. Check both
     // contours before changing pixels, but sample each side independently.
     mutating func squareTopCorners() {
@@ -215,12 +280,7 @@ extension Frame {
         let minimum = max(5, width / 100)
         guard limit > minimum else { return }
 
-        func distance(_ a: UInt32, _ b: UInt32) -> Int {
-            max(abs(Int(a & 255) - Int(b & 255)),
-                abs(Int((a >> 8) & 255) - Int((b >> 8) & 255)),
-                abs(Int((a >> 16) & 255) - Int((b >> 16) & 255)))
-        }
-        guard distance(pixels[0], pixels[width - 1]) <= 16 else { return }
+        guard Self.distance(pixels[0], pixels[width - 1]) <= 16 else { return }
 
         func contour(start: Int, step: Int) -> [Int]? {
             let mask = pixels[start]
@@ -228,7 +288,7 @@ extension Frame {
             for y in 0..<limit {
                 let row = start + y * width
                 var x = 0
-                while x < limit && distance(pixels[row + x * step], mask) <= 12 { x += 1 }
+                while x < limit && Self.distance(pixels[row + x * step], mask) <= 12 { x += 1 }
                 if x == 0 { break }
                 guard x < limit, x <= (spans.last ?? x) + 2 else { return nil }
                 spans.append(x)
@@ -254,9 +314,9 @@ extension Frame {
                 let inset = y < spans.count ? spans[y] : 0
                 let background = pixels[row + 2 * width + (inset + 2) * step]
                 var end = inset
-                if inset == 0, distance(pixels[row], background) <= 5 { break }
+                if inset == 0, Self.distance(pixels[row], background) <= 5 { break }
                 let fringe = y == 0 ? spans.count / 3 + 3 : 5
-                while end < inset + fringe && distance(pixels[row + end * step], background) > 5 {
+                while end < inset + fringe && Self.distance(pixels[row + end * step], background) > 5 {
                     end += 1
                 }
                 for x in 0..<end { pixels[row + x * step] = background }
@@ -266,10 +326,47 @@ extension Frame {
 }
 
 extension Frame {
+    // A recording transition can leave a thin wallpaper strip running
+    // down the left edge beyond the rounded corner. Only extend a flat
+    // margin over a sustained blue fringe connected to that corner.
+    mutating func repairRecordingEdge() {
+        guard width >= 200, height >= width * 19 / 10 else { return }
+        let inset = max(2, width / 125)
+        let first = 165 * width / 1000
+        let startLimit = first + max(3, width / 80)
+        var start = first
+        var end = first
+        var blueRows = 0
+        var varies = false
+        for y in first..<height {
+            let row = y * width
+            let background = pixels[row + inset + inset / 2]
+            let flat = (inset...2 * inset).allSatisfy { Self.distance(pixels[row + $0], background) <= 14 }
+            let edge = pixels[row]
+            if !flat || Self.distance(edge, background) < 12 {
+                if end > start || y >= startLimit { break }
+                start = y + 1
+                continue
+            }
+            if Self.distance(edge, pixels[start * width]) > 12 { varies = true }
+            let blue = Int((edge >> 16) & 255) - Int(edge & 255)
+            let tint = Int((background >> 16) & 255) - Int(background & 255)
+            if blue - tint > 16 { blueRows += 1 }
+            end = y + 1
+        }
+        guard varies, end - start >= width / 5, blueRows * 3 >= end - start else { return }
+        for y in start..<end {
+            let row = y * width
+            let color = pixels[row + inset + inset / 2]
+            for x in 0..<inset { pixels[row + x] = color }
+        }
+    }
+
     // During app switching, ReplayKit can include the wallpaper around the
     // status bar. Use its interior color, never sample the wallpaper itself.
     mutating func fillStatusBarCorners() {
         guard height >= width * 19 / 10 else { return }
+        repairRecordingEdge()
         let color = pixels[(width / 80) * width + width / 5]
         // The transition may leave wallpaper across the full edge above the icons.
         for i in 0..<((width / 100) * width) { pixels[i] = color }
