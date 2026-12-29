@@ -75,3 +75,11 @@ xcodebuild test -project ScrollSee.xcodeproj -scheme ScrollSee \
 ```
 
 重开测试使用临时目录中的合成长图，连续打开同一条记录三次，检查关闭后再次进入时仍保留银色外壳。
+
+## TestFlight 发布
+
+电脑端仍可在 main 的目标提交上创建并推送 `testflight-YYYYMMDD-N` 标签；原有标签触发流程不变。
+
+没有直接打标签权限的协作者可单独修改 main 上的 `.github/testflight-request.txt`，写入一个尚未使用的完整标签，例如 `testflight-20261229-2`。Request TestFlight 工作流只响应这个文件在 main 的非强制推送变更，自动在请求提交上创建标签，再显式调度原验证工作流。不要在普通功能提交中修改该文件。现有同名标签不会被覆盖。两种路径均检查标签属于 main，并等待对应 main 验证成功后才上传 TestFlight。
+
+若标签已创建但调度失败，可由有权限的维护者在 Actions → Validate ScrollSee 中选择该标签，并明确勾选 publish_testflight 后运行；不要删除或覆盖已有标签。普通 main 推送、PR 或默认手动验证不会上传。

@@ -2,9 +2,10 @@
 # Run on a fresh GitHub-hosted macOS runner. Never upload signing files or logs.
 set -euo pipefail
 umask 077
-if [[ "${GITHUB_ACTIONS:-}" != true || "${GITHUB_EVENT_NAME:-}" != push ||
-      ! "${GITHUB_REF:-}" =~ ^refs/tags/testflight-[0-9]{8}-[0-9]+$ ]]; then
-    echo '::error::TestFlight requires a testflight-YYYYMMDD-N tag push.'
+if [[ "${GITHUB_ACTIONS:-}" != true ||
+      ! "${GITHUB_REF:-}" =~ ^refs/tags/testflight-[0-9]{8}-[0-9]+$ ]] ||
+   [[ "${GITHUB_EVENT_NAME:-}" != push && ( "${GITHUB_EVENT_NAME:-}" != workflow_dispatch || "${TESTFLIGHT_EXPLICIT_REQUEST:-}" != true ) ]]; then
+    echo '::error::TestFlight requires a testflight-YYYYMMDD-N tag push or an explicit tag dispatch.'
     exit 1
 fi
 work=$(mktemp -d "$RUNNER_TEMP/scrollsee.XXXXXXXX")
