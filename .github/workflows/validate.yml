@@ -76,7 +76,12 @@ jobs:
           PY
       - name: Web capture, frame and appearance simulator smoke tests
         run: |
-          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for runtime in reversed(list(d)) for x in d[runtime] if x["isAvailable"] and x["name"].startswith("iPhone")))')
+          # Prefer a regular phone layout for this portrait UI scenario.
+          device=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | select(.key | contains(".iOS-")) |
+              .value[] | select(.isAvailable and (.name | startswith("iPhone")))] |
+            (map(select(.name | test("^iPhone [0-9]+( Pro)?$"))) + .) | first.udid')
+          xcrun simctl list devices available | grep -F "$device"
           xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
       - name: Upload simulator failure diagnostics
         if: failure()

@@ -410,7 +410,7 @@ extension TutorialTests {
         XCTAssertFalse(app.alerts.firstMatch.exists)
         shareButton.tap()
         let closeShare = app.buttons["header.closeButton"]
-        XCTAssertTrue(closeShare.waitForExistence(timeout: 5))
+        XCTAssertTrue(closeShare.waitForExistence(timeout: 30), "系统分享面板未加载完成")
         closeShare.tap()
         XCTAssertTrue(closeShare.waitForNonExistence(timeout: 5))
         app.buttons["关闭"].tap()
