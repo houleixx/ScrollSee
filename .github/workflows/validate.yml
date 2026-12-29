@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   apple:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +68,7 @@ jobs:
     name: TestFlight / archive and upload
     needs: apple
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.upload_testflight))
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     environment: testflight
     permissions:
