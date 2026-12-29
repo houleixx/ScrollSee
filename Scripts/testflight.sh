@@ -49,13 +49,37 @@ mkdir -p "$profiles"
 python3 Scripts/signing-profiles.py "$work" "$profiles"
 unset PROFILE_APP_BASE64 PROFILE_BROADCAST_BASE64 PROFILE_SHARE_BASE64
 
-# Xcode diagnostics may contain account names or profile identifiers.
+# Only report fixed categories and source locations, never raw Xcode messages.
+diagnose() {
+    python3 - "$1" <<'PYTHON'
+import pathlib, re, sys
+log = pathlib.Path(sys.argv[1]).read_text(errors='replace')
+terms = ('no profiles for', 'requires a provisioning profile', 'provisioning profile',
+         'signing certificate', 'conflicting provisioning', 'private key', 'entitlement',
+         'app groups', 'doesn’t include', 'doesn’t support', 'expired', 'team',
+         'code signing', 'codesign', 'errsecinternalcomponent', 'bundle identifier',
+         'asset catalog', 'app icon', 'info.plist', 'multiple commands produce',
+         'build input file', 'swiftcompile', 'swift compiler', 'linker command',
+         'validation failed', 'authentication', 'agreement', 'version', 'permission denied')
+for line in log.splitlines():
+    if 'error:' in line.lower() or 'failed with' in line.lower():
+        print('Diagnostic:', ', '.join(t for t in terms if t in line.lower()) or 'unclassified')
+        for target in ('ScrollSee', 'Share', 'Broadcast'):
+            if f"target '{target}'" in line:
+                print('Target:', target)
+        for name, location in re.findall(r'/([A-Za-z0-9_]+[.]swift):(\d+:\d+)', line):
+            if any(pathlib.Path('.').rglob(name)):
+                print('Source:', name, location)
+PYTHON
+}
+
 if ! xcodebuild -quiet -project ScrollSee.xcodeproj -scheme ScrollSee -configuration Release \
     -destination 'generic/platform=iOS' -derivedDataPath "$work/DerivedData" \
     -archivePath "$archive" "APP_ID=$APP_ID" "GROUP_ID=$GROUP_ID" \
     "DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM" "MARKETING_VERSION=$RELEASE_VERSION" "CURRENT_PROJECT_VERSION=$build" \
     -xcconfig "$work/Signing.xcconfig" archive > "$work/archive.log" 2>&1; then
-    echo '::error::Distribution archive failed. Check certificate, extension profiles and App Group entitlements.'
+    diagnose "$work/archive.log"
+    echo '::error::Distribution archive failed.'
     exit 1
 fi
 python3 - "$archive" "$build" <<'PY'
@@ -75,6 +99,7 @@ if ! xcodebuild -quiet -exportArchive -archivePath "$archive" -exportPath "$work
     -exportOptionsPlist "$work/ExportOptions.plist" -authenticationKeyPath "$key" \
     -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$work/export.log" 2>&1; then
     echo '::error::TestFlight export or upload failed. Check Apple delivery status before retrying.'
+    diagnose "$work/export.log"
     grep -Eo '(ITMS-[0-9]+|HTTP [45][0-9]{2})' "$work/export.log" | sort -u || true
     exit 1
 fi

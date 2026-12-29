@@ -16,8 +16,7 @@ identities = re.findall(r'\b([0-9A-F]{40}) "Apple Distribution:', (work / 'ident
 if len(identities) != 1:
     sys.exit('Expected one valid Apple Distribution identity with a private key.')
 
-settings = ['CODE_SIGN_STYLE = Manual', 'CODE_SIGN_IDENTITY = Apple Distribution',
-            'PROVISIONING_PROFILE_SPECIFIER = $(SCROLLSEE_PROFILE_$(TARGET_NAME))']
+settings = ['CODE_SIGN_STYLE = Manual', 'CODE_SIGN_IDENTITY = Apple Distribution']
 mapping = {}
 for target, secret in [('ScrollSee', 'PROFILE_APP_BASE64'), ('Broadcast', 'PROFILE_BROADCAST_BASE64'),
                        ('Share', 'PROFILE_SHARE_BASE64')]:
