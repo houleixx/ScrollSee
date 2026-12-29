@@ -35,18 +35,16 @@ jobs:
         needs.release_check.result == 'skipped' ||
         (needs.release_check.result == 'success' && needs.release_check.outputs.mode == 'test')
       )
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Verify iOS SDK
+      - name: Select the simulator test toolchain
         run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
-          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
-          echo "iOS SDK $sdk"
-          [[ "${sdk%%.*}" -ge 27 ]]
           swift --version
       - name: Core regression tests
         run: |
@@ -78,10 +76,11 @@ jobs:
         run: |
           # Prefer a regular phone layout for this portrait UI scenario.
           device=$(xcrun simctl list devices available -j | jq -er '
-            [.devices | to_entries[] | select(.key | contains(".iOS-")) |
+            [.devices | to_entries[] | select(.key | contains(".iOS-26-")) |
               .value[] | select(.isAvailable and (.name | startswith("iPhone")))] |
             (map(select(.name | test("^iPhone [0-9]+( Pro)?$"))) + .) | first.udid')
           xcrun simctl list devices available | grep -F "$device"
+          xcrun simctl bootstatus "$device" -b
           xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
       - name: Upload simulator failure diagnostics
         if: failure()
