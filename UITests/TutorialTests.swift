@@ -68,6 +68,53 @@ extension TutorialTests {
 #if targetEnvironment(simulator)
 extension TutorialTests {
     @MainActor
+    func testAppearanceSwitchPersists() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-resetAppearanceForUITests"]
+        app.launch()
+        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if permission.waitForExistence(timeout: 3) {
+            let allow = permission.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
+            if allow.exists { allow.tap() }
+        }
+        let appearance = app.buttons["appearanceMode"]
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        XCTAssertTrue(appearance.isHittable)
+        XCTAssertTrue((appearance.value as? String)?.hasPrefix("跟随系统") == true)
+
+        func choose(_ identifier: String, title: String) {
+            appearance.tap()
+            let identified = app.buttons[identifier]
+            let option = identified.exists ? identified : app.buttons[title]
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            option.tap()
+        }
+        func waitForMode(_ value: String) {
+            let predicate = NSPredicate(format: "value == %@", value)
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: appearance)],
+                                          timeout: 8), .completed)
+        }
+        choose("appearance-dark", title: "深色")
+        waitForMode("深色，当前深色")
+        app.terminate()
+        app.launchArguments = ["-tutorialCompleted", "YES"]
+        app.launch()
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        waitForMode("深色，当前深色")
+        choose("appearance-light", title: "浅色")
+        waitForMode("浅色，当前浅色")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        waitForMode("浅色，当前浅色")
+        choose("appearance-system", title: "跟随系统")
+        let system = NSPredicate(format: "value BEGINSWITH %@", "跟随系统")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: system, object: appearance)],
+                                      timeout: 8), .completed)
+    }
+
+    @MainActor
     func testWebCaptureAndFrames() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
