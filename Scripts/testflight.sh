@@ -92,6 +92,9 @@ app = pathlib.Path(sys.argv[1]) / 'Products/Applications/ScrollSee.app'
 for suffix in ('', 'Broadcast', 'Share'):
     bundle = app / 'PlugIns' / (suffix + '.appex') if suffix else app
     info = plistlib.loads((bundle / 'Info.plist').read_bytes())
+    sdk = info.get('DTSDKName', '').removeprefix('iphoneos').split('.')[0]
+    if not sdk.isdigit() or int(sdk) < 27:
+        sys.exit(f'{bundle.name} requires the iOS 27 SDK or newer (ITMS-90725).')
     if not suffix and info.get('ITSAppUsesNonExemptEncryption') is not False:
         sys.exit('Review the export compliance declaration in the archived app before uploading.')
     expected = os.environ['APP_ID'] + ('.' + suffix if suffix else '')

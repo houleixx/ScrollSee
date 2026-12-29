@@ -11,6 +11,8 @@
 
 通过后由独立的 GitHub 托管 macOS 任务归档、签名并上传。不会提交 App Store 审核或自动邀请测试者。
 
+测试与归档使用 GitHub 托管的 `xcode-27` 运行器。上传前检查主应用和两个扩展均使用 iOS 27 或更高版本 SDK 构建，最低支持系统仍为 iOS 17。
+
 ## 一次性设置
 
 在 GitHub 的 **Settings → Environments → testflight** 中将部署来源设为 Selected branches and tags，仅允许类型为 Tag 的 `testflight-*`，不保留分支规则。将以下内容分别存入 **Environment secrets**。不要把真实值、截图或私钥提交到仓库。
