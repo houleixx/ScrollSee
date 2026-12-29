@@ -2,6 +2,19 @@ import XCTest
 
 final class TutorialTests: XCTestCase {
     @MainActor
+    private func assertCaptureHomeActionLayout(_ app: XCUIApplication) {
+        let start = app.buttons["开始滚动截图"]
+        let lastStep = app.staticTexts["点顶部红色标记结束直播"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isHittable)
+        XCTAssertTrue(lastStep.exists)
+        XCTAssertGreaterThanOrEqual(start.frame.height, 44)
+        XCTAssertGreaterThan(start.frame.width, app.frame.width * 0.65)
+        XCTAssertGreaterThanOrEqual(start.frame.minY - lastStep.frame.maxY, 24,
+                                    "教程和主按钮之间应有独立的分隔空间")
+    }
+
+    @MainActor
     func testLightPrimaryActions() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -152,6 +165,7 @@ extension TutorialTests {
         }
         choose("appearance-dark", title: "深色")
         waitForMode("深色，当前深色")
+        assertCaptureHomeActionLayout(app)
         let home = XCTAttachment(screenshot: app.screenshot())
         home.name = "DarkHome"
         home.lifetime = .keepAlways
@@ -163,6 +177,11 @@ extension TutorialTests {
         waitForMode("深色，当前深色")
         choose("appearance-light", title: "浅色")
         waitForMode("浅色，当前浅色")
+        assertCaptureHomeActionLayout(app)
+        let lightHome = XCTAttachment(screenshot: app.screenshot())
+        lightHome.name = "LightCaptureHome"
+        lightHome.lifetime = .keepAlways
+        add(lightHome)
         app.terminate()
         app.launch()
         XCTAssertTrue(appearance.waitForExistence(timeout: 8))

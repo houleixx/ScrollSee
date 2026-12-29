@@ -47,6 +47,7 @@ struct CaptureCard: View {
                             .allowsHitTesting(false)
                     }
                 }
+                actionSeparator
                 startButton
             }
         }
@@ -59,6 +60,21 @@ struct CaptureCard: View {
                 startPoint: .bottomLeading, endPoint: .topTrailing)
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    // Separate the instructions from the main action without splitting the card.
+    private var actionSeparator: some View {
+        Capsule()
+            .fill(LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .white.opacity(0.34), location: 0.08),
+                .init(color: .white.opacity(0.34), location: 0.92),
+                .init(color: .clear, location: 1)
+            ], startPoint: .leading, endPoint: .trailing))
+            .frame(height: 1)
+            .padding(.horizontal, 44)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     // Keep ReplayKit as the touch target across the whole visible button.
