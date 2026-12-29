@@ -4,7 +4,16 @@
 
 用 Xcode 26.3 或兼容 Swift 6.2 的新版 Xcode 打开 **ScrollSee.xcodeproj**，选择 ScrollSee scheme。Package.swift 只供核心测试使用。工程已生成，修改 project.yml 后可运行 `xcodegen generate` 更新。重新生成会覆盖在 Xcode 中手动修改的工程设置。
 
-真机安装需要在 ScrollSee 和 Broadcast 两个 target 选择开发团队，设置可用的 Bundle ID 和同一个已注册的 App Group。默认 ID 为 com.holly.ScrollSee、com.holly.ScrollSee.Broadcast 和 group.com.holly.ScrollSee。扩展 ID 必须使用主应用 ID 加 .Broadcast，两个 target 的 GROUP_ID 应与签名中的 App Group 一致。本地团队和标识符可通过被 Git 忽略的 Config/LocalSigning.xcconfig 设置 DEVELOPMENT_TEAM 和 APP_ID，Config/Project.xcconfig 会在 Xcode 和命令行构建时自动读取本地设置。需要单独配置共享组时，可将 Config/ScrollSee.entitlements 复制到 Config/LocalScrollSee.entitlements，将其中的共享组替换为实际值，并在本地 xcconfig 中设置相同的 GROUP_ID，同时指定 CODE_SIGN_ENTITLEMENTS = Config/LocalScrollSee.entitlements。两个目标需要在开发者后台绑定同一个共享组。仓库中不要保存团队账号、描述文件或设备标识。
+真机安装涉及 ScrollSee 主应用、Broadcast 录屏扩展和 Share 分享扩展。三个目标使用同一个开发团队和 App Group。主应用使用 `APP_ID`，两个扩展分别追加 `.Broadcast` 和 `.Share`。
+
+在 Xcode 登录有权限的开发者账号，使用自动签名。开发证书及配对私钥保存在登录钥匙串，Xcode 管理开发描述文件。真机调试无需 TestFlight 的分发证书、App Store 描述文件或 API 私钥。
+
+本机配置由 `Config/Project.xcconfig` 加载。以下两份文件已被 Git 忽略。
+
+- `Config/LocalSigning.xcconfig` 设置 `DEVELOPMENT_TEAM`、`APP_ID`、`GROUP_ID` 和 `CODE_SIGN_STYLE = Automatic`。如使用下面的本地权限文件，设置 `CODE_SIGN_ENTITLEMENTS = Config/LocalScrollSee.entitlements`。
+- `Config/LocalScrollSee.entitlements` 可从 `Config/ScrollSee.entitlements` 复制，确保共享组与 `GROUP_ID` 一致。
+
+若已在本地 `.signing/device/` 备份上述文件，配置丢失时可将它们复制回 `Config/`。该目录不随 Git 同步。不要把本地配置、私钥、描述文件或设备标识提交到仓库。
 
 ## 测试
 

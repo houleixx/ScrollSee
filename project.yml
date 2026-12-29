@@ -18,9 +18,13 @@ targets:
     platform: iOS
     sources: [Sources/ScrollSee, Sources/ScrollSeeCore, Sources/Shared]
     settings:
-      TARGETED_DEVICE_FAMILY: "1"
-      PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
-      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(SCROLLSEE_PROFILE_ScrollSee)
     info:
       path: Config/ScrollSee-Info.plist
       properties:
@@ -41,9 +45,13 @@ targets:
     platform: iOS
     sources: [Sources/Broadcast, Sources/Shared, Sources/ScrollSeeCore/CaptureMotion.swift]
     settings:
-      TARGETED_DEVICE_FAMILY: "1"
-      PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Broadcast
-      SKIP_INSTALL: YES
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Broadcast
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(SCROLLSEE_PROFILE_Broadcast)
     info:
       path: Config/Broadcast-Info.plist
       properties:
@@ -60,10 +68,14 @@ targets:
     platform: iOS
     sources: [Sources/Share, Sources/ScrollSee/Brand.swift, Sources/Shared/Inbox.swift, Sources/ScrollSeeCore/WebLinkInbox.swift]
     settings:
-      TARGETED_DEVICE_FAMILY: "1"
-      PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Share
-      APPLICATION_EXTENSION_API_ONLY: YES
-      SKIP_INSTALL: YES
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).Share
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(SCROLLSEE_PROFILE_Share)
     info:
       path: Config/Share-Info.plist
       properties:

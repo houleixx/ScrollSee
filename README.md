@@ -4,7 +4,7 @@
 
 面向 iPhone 的本地滚动截图工具。支持控制中心录制、录屏导入和多张截图拼接，可在预览页裁剪、遮挡、标注、保存和分享。
 
-用 Xcode 26.3 打开 [ScrollSee.xcodeproj](ScrollSee.xcodeproj)，选择 ScrollSee scheme。支持 iOS 17 及以上。真机需配置两个目标的签名和 App Group。
+用 Xcode 26.3 打开 [ScrollSee.xcodeproj](ScrollSee.xcodeproj)，选择 ScrollSee scheme。支持 iOS 17 及以上。真机需为主应用、Broadcast 和 Share 三个目标配置签名和同一个 App Group，详见[开发说明](Docs/Development.md)。
 
 [使用流程与限制](Docs/Product.md) · [开发与测试](Docs/Development.md) · [架构说明](Docs/Architecture.md) · [设计与界面截图](Design/README.md)
 
