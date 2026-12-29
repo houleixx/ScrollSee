@@ -4,6 +4,8 @@ import UserNotifications
 
 struct Home: View {
     @ObservedObject var notifications: CaptureNotifications
+    @Binding var appearance: AppAppearance
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
     @State private var selection = [PhotosPickerItem]()
     @State private var pendingPhotos = [Data]()
@@ -30,40 +32,7 @@ struct Home: View {
             List {
                 Group {
                     VStack(alignment: .leading, spacing: 20) {
-                        HStack(spacing: 8) {
-                            Text("ScrollSee").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                                .lineLimit(1).minimumScaleFactor(0.65)
-                            Spacer(minLength: 0)
-                            Button {
-                                tutorial = true
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "questionmark.circle").font(.title3)
-                                    Text("教程").font(.subheadline.weight(.semibold))
-                                }
-                                .fixedSize()
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                                .actionSurface(Capsule())
-                                .contentShape(Capsule())
-                            }.accessibilityLabel("使用教程")
-                            if notified {
-                                Button {
-                                    Task { await openNotificationSettings() }
-                                } label: {
-                                    Image(systemName: "bell").font(.headline)
-                                        .frame(width: 44, height: 44).actionSurface(Circle())
-                                }.accessibilityLabel("系统通知设置")
-                            } else {
-                                Button {
-                                    Task { await checkNotifications(fromButton: true) }
-                                } label: {
-                                    Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
-                                        .fixedSize().padding(.horizontal, 8)
-                                        .frame(minHeight: 44).actionSurface(Capsule())
-                                }.accessibilityLabel("开启完成通知")
-                            }
-                        }
+                        homeHeader
                         CaptureCard(recording: recording)
                             .onChange(of: recording) {
                                 if recording {
@@ -214,6 +183,109 @@ struct Home: View {
         } message: {
             Text(error ?? "")
         }
+    }
+
+    private var homeHeader: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                homeTitle.fixedSize()
+                Spacer(minLength: 0)
+                headerActions
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                homeTitle
+                ViewThatFits(in: .horizontal) {
+                    headerActions
+                    VStack(alignment: .trailing, spacing: 8) {
+                        tutorialAction
+                        notificationAction
+                        appearanceAction
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var homeTitle: some View {
+        Text("ScrollSee")
+            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 8) {
+            tutorialAction
+            notificationAction
+            appearanceAction
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var tutorialAction: some View {
+        Button {
+            tutorial = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "questionmark.circle").font(.title3)
+                Text("教程").font(.subheadline.weight(.semibold))
+            }
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .actionSurface(Capsule())
+            .contentShape(Capsule())
+        }
+        .accessibilityLabel("使用教程")
+    }
+
+    private var notificationAction: some View {
+        Group {
+            if notified {
+                Button {
+                    Task { await openNotificationSettings() }
+                } label: {
+                    Image(systemName: "bell").font(.headline)
+                        .frame(width: 44, height: 44).actionSurface(Circle())
+                }
+                .accessibilityLabel("系统通知设置")
+            } else {
+                Button {
+                    Task { await checkNotifications(fromButton: true) }
+                } label: {
+                    Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
+                        .fixedSize().padding(.horizontal, 8)
+                        .frame(minHeight: 44).actionSurface(Capsule())
+                }
+                .accessibilityLabel("开启完成通知")
+            }
+        }
+    }
+
+    private var appearanceAction: some View {
+        Menu {
+            ForEach(AppAppearance.allCases, id: \.self) { mode in
+                Button {
+                    appearance = mode
+                } label: {
+                    if appearance == mode {
+                        Label(mode.title, systemImage: "checkmark")
+                    } else {
+                        Text(mode.title)
+                    }
+                }
+                .accessibilityIdentifier("appearance-" + mode.rawValue)
+            }
+        } label: {
+            Image(systemName: appearance.symbol)
+                .font(.headline)
+                .frame(width: 44, height: 44)
+                .actionSurface(Circle())
+        }
+        .accessibilityLabel("外观")
+        .accessibilityValue("\(appearance.title)，当前\(colorScheme == .dark ? "深色" : "浅色")")
+        .accessibilityIdentifier("appearanceMode")
     }
 
     private func step(_ number: Int, _ text: String) -> some View {

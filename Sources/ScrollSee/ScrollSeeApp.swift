@@ -37,22 +37,61 @@ final class CaptureNotifications: NSObject, UIApplicationDelegate, UNUserNotific
 }
 
 
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+
+    var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .light: "浅色"
+        case .dark: "深色"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 @main
 struct ScrollSee: App {
     @UIApplicationDelegateAdaptor(CaptureNotifications.self) private var notifications
     @AppStorage("tutorialCompleted") private var completed = false
+    @AppStorage("appAppearance") private var appearance: AppAppearance = .system
 
     #if DEBUG
     init() {
         if ProcessInfo.processInfo.arguments.contains("-resetTutorialForUITests") {
             UserDefaults.standard.removeObject(forKey: "tutorialCompleted")
         }
+        if ProcessInfo.processInfo.arguments.contains("-resetAppearanceForUITests") {
+            appearance = .system
+        }
     }
     #endif
 
     var body: some Scene {
         WindowGroup {
-            if completed { Home(notifications: notifications) } else { Tutorial { completed = true } }
+            Group {
+                if completed {
+                    Home(notifications: notifications, appearance: $appearance)
+                } else {
+                    Tutorial { completed = true }
+                }
+            }
+            .preferredColorScheme(appearance.colorScheme)
         }
     }
 }
