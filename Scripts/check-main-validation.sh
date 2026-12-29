@@ -33,12 +33,22 @@ if ! jq -e '.conclusion == "success"' <<<"$run" >/dev/null; then
     exit 1
 fi
 
-# A workflow can succeed even if a required job was skipped.
+# Reuse only an actual successful main Apple job on this exact SHA.
 jobs=$(gh api "$api/runs/$id/jobs?filter=latest")
-if ! jq -e --arg sha "$sha" 'any(.jobs[]; .name == "apple" and
+if jq -e --arg sha "$sha" 'any(.jobs[]; .name == "apple" and
     .head_sha == $sha and .conclusion == "success")' <<<"$jobs" >/dev/null; then
-    echo "::error::Missing successful apple job for $sha. Check $url."
-    exit 1
+    echo "Reusing [main validation]($url) for $sha." >> "$GITHUB_STEP_SUMMARY"
+    echo 'mode=reuse' >> "$GITHUB_OUTPUT"
+    exit 0
 fi
-echo "Reusing [main validation]($url) for $sha." >> "$GITHUB_STEP_SUMMARY"
-echo 'mode=reuse' >> "$GITHUB_OUTPUT"
+# Explicitly deferred main validation is not successful testing. The release
+# Runner must execute all tests on this exact SHA before signing/uploading.
+if [[ "$(git show -s --format=%s "$sha")" == '[testflight-next] '* ]] &&
+   jq -e --arg sha "$sha" 'any(.jobs[]; .name=="release_defer" and .head_sha==$sha and .conclusion=="success") and
+       any(.jobs[]; .name=="apple" and .conclusion=="skipped")' <<<"$jobs" >/dev/null; then
+    echo "Completing deferred main validation on the release Runner for $sha." >> "$GITHUB_STEP_SUMMARY"
+    echo 'mode=test' >> "$GITHUB_OUTPUT"
+    exit 0
+fi
+echo "::error::Missing successful apple job for $sha. Check $url."
+exit 1
