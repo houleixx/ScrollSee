@@ -80,6 +80,6 @@ xcodebuild test -project ScrollSee.xcodeproj -scheme ScrollSee \
 
 电脑端仍可在 main 的目标提交上创建并推送 `testflight-YYYYMMDD-N` 标签；原有标签触发流程不变。
 
-没有直接打标签权限的协作者可单独修改 main 上的 `.github/testflight-request.txt`，写入一个尚未使用的完整标签，例如 `testflight-20261229-2`。Request TestFlight 工作流只响应这个文件在 main 的非强制推送变更，自动在请求提交上创建标签，再显式调度原验证工作流。不要在普通功能提交中修改该文件。现有同名标签不会被覆盖。两种路径均检查标签属于 main，并等待对应 main 验证成功后才上传 TestFlight。
+没有直接打标签权限的协作者可单独修改 main 上的 `.github/testflight-request.txt`，写入一个尚未使用的完整标签，例如 `testflight-20261229-2`。Request TestFlight 工作流只响应这个文件在 main 的非强制推送变更，自动在最近的代码提交上创建标签，再显式调度原验证工作流。只有连续的、仅修改发布请求文件的单父提交会被排除；任何源代码、工程、测试、工作流或其他文件改动都不能被忽略。不要在普通功能提交中修改该文件；混合修改会拒绝自动发布。仅修改请求文件不会再次申请 macOS Runner。现有同名标签不会被覆盖。两种路径仍检查标签属于 main，并且只复用对应 SHA 已成功完成的 main apple 验证；没有对应验证时运行完整测试。
 
 若标签已创建但调度失败，可由有权限的维护者在 Actions → Validate ScrollSee 中选择该标签，并明确勾选 publish_testflight 后运行；不要删除或覆盖已有标签。普通 main 推送、PR 或默认手动验证不会上传。

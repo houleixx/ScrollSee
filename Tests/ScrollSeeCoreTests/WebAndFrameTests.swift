@@ -70,7 +70,7 @@ func frameDecorationKeepsOriginalSize(style: FrameDecoration.Style) throws {
 }
 
 @Test(arguments: [FrameDecoration.Screen.notch, .island])
-func cutoutReservesHeaderWithoutCropping(screen: FrameDecoration.Screen) throws {
+func cutoutReservesHeaderWithoutBottomPadding(screen: FrameDecoration.Screen) throws {
     let original = CGSize(width: 1170, height: 8000)
     let decoration = FrameDecoration(style: .graphitePhone, screen: screen)
     let layout = decoration.layout(for: original)
@@ -80,8 +80,9 @@ func cutoutReservesHeaderWithoutCropping(screen: FrameDecoration.Screen) throws 
     let plain = FrameDecoration(style: .graphitePhone).layout(for: original)
     #expect(plain.header.isEmpty)
     #expect(plain.content.size == original)
-    #expect(layout.size.height == original.height + 2 * layout.inset + layout.header.height + ceil(layout.screenRadius))
-    #expect(layout.screen.maxY - layout.content.maxY == ceil(layout.screenRadius))
+    #expect(layout.size.height == original.height + 2 * layout.inset + layout.header.height)
+    #expect(layout.screen.maxY == layout.content.maxY)
+    #expect(plain.screen.maxY == plain.content.maxY)
     #expect(FrameDecoration(style: .mint, screen: screen).layout(for: original).header.isEmpty)
 }
 
@@ -158,10 +159,11 @@ func phoneCornersScaleWithDisplayNotBezel(screen: FrameDecoration.Screen) throws
         #expect(layout.content.size == original)
         #expect(layout.screen.contains(layout.content))
         let path = layout.screenPath
+        #expect(layout.screen.maxY == layout.content.maxY)
+        #expect(layout.size.height - layout.content.maxY == layout.inset)
         for x in [layout.content.minX + 0.5, layout.content.maxX - 0.5] {
-            for y in [layout.content.minY + 0.5, layout.content.maxY - 0.5] {
-                #expect(path.contains(CGPoint(x: x, y: y)))
-            }
+            #expect(path.contains(CGPoint(x: x, y: layout.content.minY + 0.5)))
+            #expect(!path.contains(CGPoint(x: x, y: layout.content.maxY - 0.5)))
         }
         #expect(!path.contains(CGPoint(x: layout.screen.minX + 1, y: layout.screen.minY + 1)))
         #expect(!path.contains(CGPoint(x: layout.screen.maxX - 1, y: layout.screen.maxY - 1)))
@@ -173,27 +175,29 @@ func phoneCornersScaleWithDisplayNotBezel(screen: FrameDecoration.Screen) throws
 }
 
 @Test(arguments: FrameDecoration.Screen.allCases)
-func roundedPhoneFramePreservesEveryOriginalPixel(screen: FrameDecoration.Screen) throws {
+func roundedPhoneFrameClipsOnlyBottomCorners(screen: FrameDecoration.Screen) throws {
     let decoration = FrameDecoration(style: .silverPhone, screen: screen)
     let width = 117, height = 250
     let pixels = (0..<(width * height)).map { i in
         let red = UInt32(i % 251) << 16
         let green = UInt32((i / width) % 251) << 8
         let blue = UInt32(i % width)
-        return red | green | blue
+        return i / width == height - 1 ? 0xff0000 : red | green | blue
     }
     let source = try Stitcher.image(pixels, width: width)
     let layout = decoration.layout(for: CGSize(width: width, height: height))
     let ctx = try #require(CGContext(data: nil, width: Int(layout.size.width), height: Int(layout.size.height),
         bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    // Match the top-left export coordinate system for the frame, and then
-    // draw the original CGImage unscaled in the reserved rectangle.
-    ctx.saveGState()
+    // Apply the same screen clip as Editor.export(), then draw the original
+    // CGImage unscaled using Core Graphics' bottom-left image coordinates.
     ctx.translateBy(x: 0, y: layout.size.height)
     ctx.scaleBy(x: 1, y: -1)
     decoration.draw(in: ctx, layout: layout)
-    ctx.restoreGState()
+    ctx.addPath(layout.screenPath)
+    ctx.clip()
+    ctx.scaleBy(x: 1, y: -1)
+    ctx.translateBy(x: 0, y: -layout.size.height)
     ctx.interpolationQuality = .none
     ctx.draw(source, in: CGRect(x: layout.content.minX, y: layout.size.height - layout.content.maxY,
                                 width: layout.content.width, height: layout.content.height))
@@ -202,11 +206,25 @@ func roundedPhoneFramePreservesEveryOriginalPixel(screen: FrameDecoration.Screen
     let original = try Frame(source)
     let actual = try Frame(crop)
     #expect(actual.width == width && actual.height == height)
-    #expect(actual.pixels.map { $0 & 0xffffff } == original.pixels.map { $0 & 0xffffff })
+    // All rows above the rounded bottom and the middle of every row remain
+    // pixel-identical. Only the corners outside the display are hidden.
+    let safeRows = height - Int(ceil(layout.screenRadius))
+    #expect(actual.pixels.prefix(safeRows * width).map { $0 & 0xffffff }
+            == original.pixels.prefix(safeRows * width).map { $0 & 0xffffff })
+    for row in 0..<height {
+        let center = row * width + width / 2
+        #expect(actual.pixels[center] & 0xffffff == original.pixels[center] & 0xffffff)
+    }
+    let bottomLeft = (height - 1) * width
+    for corner in [bottomLeft, bottomLeft + width - 1] {
+        #expect(actual.pixels[corner] & 0xffffff != original.pixels[corner] & 0xffffff)
+    }
+    #expect(layout.content.maxY == layout.screen.maxY)
+    #expect(layout.size.height - layout.content.maxY == layout.inset)
 }
 
 @Test(arguments: FrameDecoration.Screen.allCases, [true, false])
-func phoneSafeAreasFollowCroppedEdges(screen: FrameDecoration.Screen, dark: Bool) throws {
+func phoneHeaderFollowsCroppedTopWithoutBottomPadding(screen: FrameDecoration.Screen, dark: Bool) throws {
     let width = 390, height = 700, crop = 11
     let frame = FrameDecoration(style: .silverPhone, screen: screen)
     let layout = frame.layout(for: CGSize(width: width, height: height))
@@ -227,7 +245,8 @@ func phoneSafeAreasFollowCroppedEdges(screen: FrameDecoration.Screen, dark: Bool
     let result = try Frame(#require(ctx.makeImage()))
     let x = Int(layout.content.midX)
     #expect(result.gray(x, Int(layout.content.minY) - 1) == (dark ? 0 : 255))
-    #expect(result.gray(x, Int(layout.content.maxY) + 1) == (dark ? 255 : 0))
+    #expect(layout.screen.maxY == layout.content.maxY)
+    #expect(layout.size.height - layout.content.maxY == layout.inset)
     if let header = frame.phoneHeader(for: layout) {
         for area in [header.time, header.indicators] {
             let y = Int(area.midY)

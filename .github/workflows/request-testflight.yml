@@ -19,7 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Test release target selection
+        run: bash Scripts/test-testflight-target.sh
       - name: Create explicit release tag and dispatch validation
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,9 +32,12 @@ jobs:
           [[ "$tag" =~ ^testflight-[0-9]{8}-[0-9]+$ ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          # Tag the code commit, not the release-metadata commit. Refuse a
+          # release request mixed with source, build or workflow changes.
+          target=$(bash Scripts/testflight-target.sh "$GITHUB_SHA")
           # No forced updates or reuse: an existing tag causes a safe failure.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .ref
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$target" --jq .ref
           # A GITHUB_TOKEN push does not start another push workflow.
           # Dispatch the existing workflow on the actual tag instead.
           gh workflow run validate.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" -f publish_testflight=true
-          printf 'Requested TestFlight for `%s` at `%s`.\n' "$tag" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Requested TestFlight for `%s` at code commit `%s` (request `%s`).\n' "$tag" "$target" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
