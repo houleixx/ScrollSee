@@ -28,6 +28,12 @@
 
 发布版本默认使用 `1.0`。切换版本时，在同一环境的 **Environment variables** 设置 `RELEASE_VERSION`。构建号取自工作流运行序号和重试次数，所有目标使用同一构建号。开发版项目设置不变。
 
+## 出口合规与内部测试
+
+当前版本通过系统 WebKit 访问 HTTPS 页面，未引入独立加密实现。主应用在 Info.plist 和 project.yml 中将 `ITSAppUsesNonExemptEncryption` 声明为布尔值 `false`，上传前校验归档中的值。引入加密功能、第三方 SDK 或更改加密用途时，重新评估声明并同步更新校验。此设置不追溯已上传的构建。
+
+在 App Store Connect 的 TestFlight 中为本应用创建内部测试组，勾选「启用自动分发」，只添加指定的测试账号。测试者首次接受邀请并允许 TestFlight 通知。Apple 处理完成且构建可用后，测试者可在 TestFlight 更新。上传成功不代表已完成分发。
+
 ## 发布与重试
 
 按 [AGENTS.md](../AGENTS.md) 在目标提交上创建一个新标签并只推送该标签。标签用于触发发布，不改变应用版本号。

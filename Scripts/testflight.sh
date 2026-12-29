@@ -92,6 +92,8 @@ app = pathlib.Path(sys.argv[1]) / 'Products/Applications/ScrollSee.app'
 for suffix in ('', 'Broadcast', 'Share'):
     bundle = app / 'PlugIns' / (suffix + '.appex') if suffix else app
     info = plistlib.loads((bundle / 'Info.plist').read_bytes())
+    if not suffix and info.get('ITSAppUsesNonExemptEncryption') is not False:
+        sys.exit('Review the export compliance declaration in the archived app before uploading.')
     expected = os.environ['APP_ID'] + ('.' + suffix if suffix else '')
     if (info['CFBundleIdentifier'] != expected or info['SharedGroup'] != os.environ['GROUP_ID']
             or info['CFBundleVersion'] != sys.argv[2] or info['CFBundleShortVersionString'] != os.environ['RELEASE_VERSION']
