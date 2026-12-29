@@ -39,13 +39,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash Scripts/check-main-validation.sh
 
+  release_defer:
+    # Only explicit release-intended merges may defer main's Mac tests.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[testflight-next] ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tested merge and plan main validation
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash Scripts/plan-main-validation.sh
+
   apple:
-    needs: release_check
+    needs: [release_check, release_defer]
     if: >-
-      !cancelled() && (
-        needs.release_check.result == 'skipped' ||
-        (needs.release_check.result == 'success' && needs.release_check.outputs.mode == 'test')
-      )
+      !cancelled() && needs.release_check.result == 'skipped' &&
+      (needs.release_defer.result == 'skipped' ||
+       (needs.release_defer.result == 'success' && needs.release_defer.outputs.mode == 'test'))
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -53,46 +74,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Select the simulator test toolchain
-        run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
-          xcodebuild -version
-          swift --version
-      - name: Core regression tests
-        run: |
-          if command -v ffmpeg >/dev/null; then
-            SCROLLSEE_AV_TEST=1 SCROLLSEE_FFMPEG="$(command -v ffmpeg)" swift test
-          else
-            swift test
-          fi
-      - name: Build iOS app and both extensions
-        run: xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/scrollsee-validation CODE_SIGNING_ALLOWED=NO build
-      - name: Verify embedded browser share extension
-        run: |
-          python3 - <<'PY'
-          import pathlib, plistlib
-          app = pathlib.Path('/tmp/scrollsee-validation/Build/Products/Debug-iphonesimulator/ScrollSee.app')
-          share = app / 'PlugIns/Share.appex'
-          with (share / 'Info.plist').open('rb') as f:
-              info = plistlib.load(f)
-          with (app / 'Info.plist').open('rb') as f:
-              main = plistlib.load(f)
-          extension = info['NSExtension']
-          assert extension['NSExtensionPointIdentifier'] == 'com.apple.share-services'
-          assert extension['NSExtensionPrincipalClass'].endswith('.ShareViewController')
-          assert extension['NSExtensionAttributes']['NSExtensionActivationRule']['NSExtensionActivationSupportsWebURLWithMaxCount'] == 1
-          assert info['SharedGroup'] == main['SharedGroup']
-          assert (share / info['CFBundleExecutable']).is_file()
-          PY
-      - name: Web capture, frame and appearance simulator smoke tests
-        run: |
-          # Prefer a regular phone layout for this portrait UI scenario.
-          device=$(xcrun simctl list devices available -j | jq -er '
-            [.devices | to_entries[] | select(.key | contains(".iOS-26-")) |
-              .value[] | select(.isAvailable and (.name | startswith("iPhone")))] |
-            (map(select(.name | test("^iPhone [0-9]+( Pro)?$"))) + .) | first.udid')
-          xcrun simctl list devices available | grep -F "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Validate Apple build and simulator
+        run: bash Scripts/validate-apple.sh 26
       - name: Upload simulator failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -104,16 +88,16 @@ jobs:
 
   testflight:
     name: TestFlight / archive and upload
-    needs: [release_check, apple]
+    needs: [release_check, apple, release_defer]
     if: >-
       !cancelled() && needs.release_check.result == 'success' &&
-      ((needs.release_check.outputs.mode == 'reuse' && needs.apple.result == 'skipped') ||
-       (needs.release_check.outputs.mode == 'test' && needs.apple.result == 'success')) &&
+      (needs.release_check.outputs.mode == 'reuse' || needs.release_check.outputs.mode == 'test') &&
+      needs.apple.result == 'skipped' && needs.release_defer.result == 'skipped' &&
       github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/testflight-') &&
       ((github.event_name == 'push' && github.event.created && !github.event.deleted && !github.event.forced) ||
        (github.event_name == 'workflow_dispatch' && inputs.publish_testflight == true))
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     environment: testflight
     permissions:
       contents: read
@@ -124,12 +108,24 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Verify iOS SDK
+      - name: Select and verify the distribution toolchain
         run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           echo "iOS SDK $sdk"
           [[ "${sdk%%.*}" -ge 27 ]]
+      - name: Validate Apple build and simulator on the release Runner
+        if: needs.release_check.outputs.mode == 'test'
+        run: bash Scripts/validate-apple.sh 27
+      - name: Upload simulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrollsee-ui-test-result
+          path: ${{ runner.temp }}/scrollsee-ui.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Archive ScrollSee and verify extensions
         id: archive
         env:

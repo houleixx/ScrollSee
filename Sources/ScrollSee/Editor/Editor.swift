@@ -81,8 +81,12 @@ struct Editor: View {
     @State private var draft: CGRect?
     @State private var copyCount = 0
     @State private var copied = false
-    @State private var share: URL?
-    @State private var showingShare = false
+    private struct ShareFile: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
+    @State private var share: ShareFile?
+    @State private var shareCleanupURL: URL?
     @State private var message: String?
     @State private var failed: String?
     @State private var zoom = 1.0
@@ -278,7 +282,7 @@ struct Editor: View {
             guard newRecording, loaded != nil, phase == .active, !reminderShown else { return }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             guard !Task.isCancelled, settings.authorizationStatus == .denied,
-                  message == nil, !showingShare, !saving, tool == nil else { return }
+                  message == nil, shareCleanupURL == nil, !saving, tool == nil else { return }
             reminderShown = true
             showReminder = true
         }
@@ -325,11 +329,11 @@ struct Editor: View {
                 }
             }
         }
-        .sheet(isPresented: $showingShare, onDismiss: {
-            if let share { try? FileManager.default.removeItem(at: share) }
-            share = nil
-        }) {
-            if let share { ShareSheet(file: share) }
+        .sheet(item: $share, onDismiss: {
+            if let shareCleanupURL { try? FileManager.default.removeItem(at: shareCleanupURL) }
+            shareCleanupURL = nil
+        }) { file in
+            ShareSheet(file: file.url)
         }
         .alert(
             message ?? "", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })
@@ -672,6 +676,7 @@ struct Editor: View {
     }
 
     private func prepareShare(_ image: UIImage) {
+        guard share == nil, shareCleanupURL == nil else { return }
         guard let data = export(image).pngData() else {
             message = "图片编码失败"
             return
@@ -680,8 +685,8 @@ struct Editor: View {
             .appendingPathComponent("ScrollSee-\(UUID().uuidString).png")
         do {
             try data.write(to: url, options: .atomic)
-            share = url
-            showingShare = true
+            shareCleanupURL = url
+            share = ShareFile(url: url)
         } catch {
             message = "无法生成分享文件，请检查剩余空间。"
         }

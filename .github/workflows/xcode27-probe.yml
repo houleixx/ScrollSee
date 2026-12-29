@@ -1,0 +1,26 @@
+name: Xcode 27 Release Runner Probe
+on:
+  push:
+    branches: ['ci/combined-testflight']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+      - name: Complete release Runner validation (no signing or upload)
+        run: bash Scripts/validate-apple.sh 27
+      - name: Upload simulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrollsee-ui-test-result
+          path: ${{ runner.temp }}/scrollsee-ui.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
