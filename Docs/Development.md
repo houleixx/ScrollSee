@@ -43,3 +43,26 @@ test -d "$group" && SCROLLSEE_SAMPLE_DIR="$group/$(uuidgen).ready" swift test --
 ### Browser share extension
 
 The Share target (`$(APP_ID).Share`) uses the same App Group as ScrollSee and Broadcast. Enable the group on the new App ID when provisioning TestFlight/device builds. In Safari or another browser, share a web URL to ScrollSee, tap Send, then open the app. The app loads the URL via its existing web capture view; browser login cookies are not transferred. No private application-launch APIs are used.
+
+### 复测最近截图打开时的栈溢出
+
+编辑器、工具栏、套壳和水印选项各自实现 SwiftUI `View`，避免一次求值时在主线程栈上展开所有控件。默认模拟器的栈较大，可能漏掉真机的 `Editor.body` 栈溢出。以下命令仅在测试构建中将模拟器主应用的栈限制到 1 MiB，不修改真机工程配置。启动一台 iPhone 模拟器后运行。
+
+```sh
+mkdir -p .build
+cat > .build/checkStack.xcconfig <<'STACK'
+LIMIT_ScrollSee = -Wl,-stack_size,0x100000
+OTHER_LDFLAGS = $(inherited) $(LIMIT_$(PRODUCT_NAME))
+STACK
+device=$(xcrun simctl list devices booted | awk -F '[()]' '/iPhone.*Booted/ {print $(NF-3); exit}')
+xcodebuild test -project ScrollSee.xcodeproj -scheme ScrollSee \
+  -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+  -configuration Release SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG \
+  -xcconfig .build/checkStack.xcconfig -derivedDataPath .build/toolbar18 \
+  -only-testing:ScrollSeeUITests/TutorialTests/testOpenRecentAndReopenEditedFrame \
+  -only-testing:ScrollSeeUITests/TutorialTests/testToolbarSwitching \
+  -only-testing:ScrollSeeUITests/TutorialTests/testSilverFrameOnDarkImage \
+  -only-testing:ScrollSeeUITests/TutorialTests/testCustomWatermarkPicker
+```
+
+重开测试使用临时目录中的合成长图，连续打开同一条记录三次，检查关闭后再次进入时仍保留银色外壳。

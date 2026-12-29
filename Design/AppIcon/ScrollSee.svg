@@ -25,9 +25,9 @@
   <circle cx="632" cy="262" r="13" fill="#FFFFFF"/>
   <circle cx="805" cy="310" r="15" fill="#146060"/>
   <path d="M700 395Q738 430 780 392" stroke="#0A2639" stroke-width="20" fill="none" stroke-linecap="round"/>
-  <path fill="#102C3F" stroke="#102C3F" stroke-width="34" stroke-linejoin="round" d="M713 508H598Q555 508 555 551V755H395Q395 854 490 854H713Z"/>
-  <path fill="#FFF5D6" d="M490 854Q555 854 555 776V551Q555 508 598 508H815Q855 508 855 548V764Q855 854 765 854Z"/>
-  <path fill="#FFBE62" d="M490 854Q555 854 555 776V755H395Q395 854 490 854Z"/>
-  <path d="M613 578H798M613 638H719" fill="none" stroke="#067F78" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M701 701v93m-52 -52l52 52 52 -52" fill="none" stroke="#067F78" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <path fill="#193F50" stroke="#193F50" stroke-width="34" stroke-linejoin="round" d="M713 508H598Q555 508 555 551V755H395Q395 854 490 854H713Z"/>
+  <path fill="#FFFDF6" d="M490 854Q555 854 555 776V551Q555 508 598 508H815Q855 508 855 548V764Q855 854 765 854Z"/>
+  <path fill="#FFD27C" d="M490 854Q555 854 555 776V755H395Q395 854 490 854Z"/>
+  <path d="M613 578H798M613 638H719" fill="none" stroke="#0BA99A" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M701 701v93m-52 -52l52 52 52 -52" fill="none" stroke="#0BA99A" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
