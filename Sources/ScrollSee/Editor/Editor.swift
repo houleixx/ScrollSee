@@ -617,10 +617,12 @@ struct Editor: View {
                 decoration.draw(in: ctx, layout: layout, source: image.cgImage, cropTop: Int(cropTop))
             }
             ctx.saveGState()
-            if let layout, layout.content.minY == layout.screen.minY, layout.screenRadius > 0 {
+            if let layout, layout.screenRadius > 0 {
                 ctx.addPath(layout.screenPath)
                 ctx.clip()
             }
+            // Keep the screen clip active for both the image and watermark.
+            ctx.saveGState()
             ctx.clip(to: content)
             ctx.translateBy(x: content.minX, y: content.minY - cropTop)
             image.draw(at: .zero)
@@ -638,6 +640,7 @@ struct Editor: View {
             if let watermark {
                 drawWatermark(watermark, in: content, context: ctx)
             }
+            ctx.restoreGState()
         }
     }
 

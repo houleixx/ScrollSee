@@ -126,9 +126,10 @@ struct FrameDecoration: Codable, Equatable, Sendable {
                 Self.hasPlainCorners($0, cropTop: cropTop, radius: radius)
         } == true
         let top = flush ? 0 : max(headerHeight, ceil(radius))
-        let bottom = ceil(radius)
+        // The image extends to the bottom of the display. The screen mask
+        // hides pixels at the rounded corners instead of adding blank space.
         let screen = CGRect(x: inset, y: inset, width: contentSize.width,
-                            height: top + contentSize.height + bottom)
+                            height: top + contentSize.height)
         return Layout(size: CGSize(width: screen.maxX + inset, height: screen.maxY + inset),
                       content: CGRect(x: inset, y: inset + top,
                                       width: contentSize.width, height: contentSize.height),
@@ -272,7 +273,7 @@ struct FrameDecoration: Codable, Equatable, Sendable {
         return CGColor(red: median(0), green: median(1), blue: median(2), alpha: 1)
     }
 
-    /// Original rectangular pixels are not clipped or scaled by the frame.
+    /// Draw the bezel and display background; the caller clips content to the screen outline.
     func draw(in context: CGContext, layout: Layout, source: CGImage? = nil, cropTop: Int = 0) {
         let bounds = CGRect(origin: .zero, size: layout.size)
         context.saveGState()
@@ -288,14 +289,10 @@ struct FrameDecoration: Codable, Equatable, Sendable {
             context.addPath(Self.continuousOutline(in: bezel, radius: radius - edge))
             context.fillPath()
             let top = Self.topColor(source, row: cropTop, height: Int(layout.content.height))
-            let bottom = Self.edgeColor(source, row: cropTop + Int(layout.content.height) - 1) ?? Self.bezelColor
             context.addPath(layout.screenPath)
             context.clip()
             context.setFillColor(top)
             context.fill(layout.screen)
-            context.setFillColor(bottom)
-            context.fill(CGRect(x: layout.screen.minX, y: layout.content.maxY,
-                                width: layout.screen.width, height: layout.screen.maxY - layout.content.maxY))
             if let phone = phoneHeader(for: layout) {
                 let dark = Self.isDark(top)
                 drawPhoneHeader(in: context, phone: phone, ink: CGColor(gray: dark ? 1 : 0.055, alpha: 1))
