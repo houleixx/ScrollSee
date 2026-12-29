@@ -418,7 +418,7 @@ struct Editor: View {
     }
 
     private func toolLabel(_ title: String, symbol: String, minWidth: CGFloat = 44) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2.5) {
             Image(systemName: symbol)
                 .resizable().scaledToFit()
                 .fontWeight(.medium)
@@ -480,28 +480,53 @@ struct Editor: View {
                 }.padding(.vertical, 4)
             }
             if decoration != nil {
-                Picker("边框宽度", selection: Binding(
+                frameSegments("边框宽度", selection: Binding(
                     get: { decoration?.thickness ?? .regular },
                     set: { decoration?.thickness = $0 }
-                )) {
-                    ForEach(FrameDecoration.Thickness.allCases, id: \.self) { size in
-                        Text(size.title).tag(size)
-                    }
-                }.pickerStyle(.segmented)
+                ), values: FrameDecoration.Thickness.allCases, title: { $0.title })
+                .accessibilityIdentifier("frameThickness")
             }
             if decoration?.style.isPhone == true {
-                Picker("屏幕样式", selection: Binding(
+                frameSegments("屏幕样式", selection: Binding(
                     get: { decoration?.screenStyle ?? .full },
                     set: { decoration?.screen = $0 == .full ? nil : $0 }
-                )) {
-                    ForEach(FrameDecoration.Screen.allCases, id: \.self) { screen in
-                        Text(screen.title).tag(screen)
-                    }
-                }
-                .pickerStyle(.segmented)
+                ), values: FrameDecoration.Screen.allCases, title: { $0.title })
                 .accessibilityIdentifier("phoneScreenStyle")
             }
         }
+    }
+
+    private func frameSegments<Value: Hashable>(_ label: String, selection: Binding<Value>,
+                                                values: [Value], title: @escaping (Value) -> String) -> some View {
+        HStack(spacing: 2) {
+            ForEach(values, id: \.self) { value in
+                let selected = selection.wrappedValue == value
+                Button {
+                    selection.wrappedValue = value
+                } label: {
+                    Text(title(value))
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color(uiColor: .systemBackground))
+                                    .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier(title(value))
+            }
+        }
+        .padding(3)
+        .background(Color(uiColor: .tertiarySystemFill),
+                    in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
     }
 
     private var watermarkOptions: some View {
@@ -580,7 +605,7 @@ struct Editor: View {
                 decoration = nil
             }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8)
                         .fill(style.map { Color(cgColor: $0.color) } ?? Color.secondary.opacity(0.12))

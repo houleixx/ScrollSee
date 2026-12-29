@@ -99,12 +99,21 @@ extension TutorialTests {
         if !phone.isHittable { mint.swipeLeft() }
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         phone.tap()
+        for title in ["宽", "窄", "标准"] {
+            let choice = app.buttons[title]
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            XCTAssertTrue(choice.isHittable)
+            choice.tap()
+            XCTAssertTrue(choice.isSelected, "边框宽度选择应更新选中状态")
+        }
         let notch = app.buttons["刘海屏"]
         XCTAssertTrue(notch.waitForExistence(timeout: 5))
         notch.tap()
+        XCTAssertTrue(notch.isSelected)
         let island = app.buttons["灵动岛"]
         XCTAssertTrue(island.waitForExistence(timeout: 5))
         island.tap()
+        XCTAssertTrue(island.isSelected)
         let watermark = app.buttons["watermarkTool"]
         XCTAssertTrue(watermark.waitForExistence(timeout: 5))
         let save = app.buttons["saveTool"]

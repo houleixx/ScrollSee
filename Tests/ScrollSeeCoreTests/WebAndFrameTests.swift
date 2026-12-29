@@ -34,7 +34,10 @@ func frameDecorationKeepsOriginalSize(style: FrameDecoration.Style) throws {
     #expect(thin.content.size == original)
     #expect(wide.content.size == original)
     #expect(wide.size.width > thin.size.width && wide.size.height > thin.size.height)
-    #expect(thin.content.minX == thin.inset && thin.content.minY == thin.inset)
+    #expect(thin.content.minX == thin.inset)
+    #expect(thin.content.minY == thin.inset + ceil(thin.screenRadius))
+    #expect(thin.screen.contains(thin.content))
+    #expect(wide.screen.contains(wide.content))
     let decoration = FrameDecoration(style: style)
     let layout = decoration.layout(for: CGSize(width: 100, height: 200))
     let ctx = try #require(CGContext(data: nil, width: Int(layout.size.width), height: Int(layout.size.height),
@@ -75,7 +78,10 @@ func cutoutReservesHeaderWithoutCropping(screen: FrameDecoration.Screen) throws 
     #expect(layout.header.height > 0)
     #expect(layout.header.maxY == layout.content.minY)
     let plain = FrameDecoration(style: .graphitePhone).layout(for: original)
-    #expect(layout.size.height == plain.size.height + layout.header.height)
+    #expect(plain.header.isEmpty)
+    #expect(plain.content.size == original)
+    #expect(layout.size.height == original.height + 2 * layout.inset + layout.header.height + ceil(layout.screenRadius))
+    #expect(layout.screen.maxY - layout.content.maxY == ceil(layout.screenRadius))
     #expect(FrameDecoration(style: .mint, screen: screen).layout(for: original).header.isEmpty)
 }
 
@@ -118,4 +124,63 @@ func phoneHeaderIncludesSeparateStatusBar(screen: FrameDecoration.Screen) throws
             #expect(phone.cutout.minY > layout.header.minY)
         }
     }
+}
+
+
+@Test(arguments: FrameDecoration.Screen.allCases)
+func phoneCornersScaleWithDisplayNotBezel(screen: FrameDecoration.Screen) throws {
+    let original = CGSize(width: 390, height: 2000)
+    let expectedRadius: CGFloat = screen == .notch ? 47.33 : 390 * 55 / 393
+    for thickness in FrameDecoration.Thickness.allCases {
+        let decoration = FrameDecoration(style: .graphitePhone, thickness: thickness, screen: screen)
+        let layout = decoration.layout(for: original)
+        #expect(abs(layout.screenRadius - expectedRadius) < 0.001)
+        #expect(layout.content.size == original)
+        #expect(layout.screen.contains(layout.content))
+        let path = layout.screenPath
+        for x in [layout.content.minX + 0.5, layout.content.maxX - 0.5] {
+            for y in [layout.content.minY + 0.5, layout.content.maxY - 0.5] {
+                #expect(path.contains(CGPoint(x: x, y: y)))
+            }
+        }
+        #expect(!path.contains(CGPoint(x: layout.screen.minX + 1, y: layout.screen.minY + 1)))
+        #expect(!path.contains(CGPoint(x: layout.screen.maxX - 1, y: layout.screen.maxY - 1)))
+        #expect(path.contains(CGPoint(x: layout.screen.midX, y: layout.screen.minY + 1)))
+        #expect(path.contains(CGPoint(x: layout.screen.midX, y: layout.screen.maxY - 1)))
+        let doubled = decoration.layout(for: CGSize(width: original.width * 2, height: original.height * 2))
+        #expect(abs(doubled.screenRadius - layout.screenRadius * 2) < 0.001)
+    }
+}
+
+@Test(arguments: FrameDecoration.Screen.allCases)
+func roundedPhoneFramePreservesEveryOriginalPixel(screen: FrameDecoration.Screen) throws {
+    let decoration = FrameDecoration(style: .silverPhone, screen: screen)
+    let width = 117, height = 250
+    let pixels = (0..<(width * height)).map { i in
+        let red = UInt32(i % 251) << 16
+        let green = UInt32((i / width) % 251) << 8
+        let blue = UInt32(i % width)
+        return red | green | blue
+    }
+    let source = try Stitcher.image(pixels, width: width)
+    let layout = decoration.layout(for: CGSize(width: width, height: height))
+    let ctx = try #require(CGContext(data: nil, width: Int(layout.size.width), height: Int(layout.size.height),
+        bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    // Match the top-left export coordinate system for the frame, and then
+    // draw the original CGImage unscaled in the reserved rectangle.
+    ctx.saveGState()
+    ctx.translateBy(x: 0, y: layout.size.height)
+    ctx.scaleBy(x: 1, y: -1)
+    decoration.draw(in: ctx, layout: layout)
+    ctx.restoreGState()
+    ctx.interpolationQuality = .none
+    ctx.draw(source, in: CGRect(x: layout.content.minX, y: layout.size.height - layout.content.maxY,
+                                width: layout.content.width, height: layout.content.height))
+    let result = try #require(ctx.makeImage())
+    let crop = try #require(result.cropping(to: layout.content))
+    let original = try Frame(source)
+    let actual = try Frame(crop)
+    #expect(actual.width == width && actual.height == height)
+    #expect(actual.pixels.map { $0 & 0xffffff } == original.pixels.map { $0 & 0xffffff })
 }
