@@ -2,7 +2,11 @@
 # Run on a fresh GitHub-hosted macOS runner. Never upload signing files or logs.
 set -euo pipefail
 umask 077
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/main ]] || exit 1
+if [[ "${GITHUB_ACTIONS:-}" != true || "${GITHUB_EVENT_NAME:-}" != push ||
+      ! "${GITHUB_REF:-}" =~ ^refs/tags/testflight-[0-9]{8}-[0-9]+$ ]]; then
+    echo '::error::TestFlight requires a testflight-YYYYMMDD-N tag push.'
+    exit 1
+fi
 work=$(mktemp -d "$RUNNER_TEMP/scrollsee.XXXXXXXX")
 archive="$work/ScrollSee.xcarchive"
 keychain="$work/signing.keychain-db"

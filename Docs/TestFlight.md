@@ -1,10 +1,12 @@
 # 用 GitHub Actions 上传 TestFlight
 
-推送到 `main`（包括合并 PR）后，`Validate ScrollSee` 先运行现有测试。测试通过后，独立的 macOS 任务归档主应用、Broadcast 和 Share，校验三个包的标识、共享组、版本和可执行文件，使用临时钥匙串和 App Store 描述文件签名并上传。PR 只运行验证。工作流不会提交 App Store 审核或自动邀请测试者。
+只有新建并推送 `testflight-YYYYMMDD-N` 标签才会触发发布。日期按北京时间计算，N 是当天从 1 开始的递增序号。标签指向已合入 `main` 的提交。推送 `main`、PR 和手动运行仅做验证。其他标签不会触发该工作流。
+
+发布时先验证标签所属提交并运行测试，通过后由独立的 GitHub 托管 macOS 任务归档、签名并上传。不会提交 App Store 审核或自动邀请测试者。
 
 ## 一次性设置
 
-在 GitHub 的 **Settings → Environments → testflight** 中只允许 `main` 分支部署。将以下内容分别存入 **Environment secrets**。不要把真实值、截图或私钥提交到仓库。
+在 GitHub 的 **Settings → Environments → testflight** 中将部署来源设为 Selected branches and tags，仅允许类型为 Tag 的 `testflight-*`，不保留分支规则。将以下内容分别存入 **Environment secrets**。不要把真实值、截图或私钥提交到仓库。
 
 | 名称 | 内容 |
 | --- | --- |
@@ -26,17 +28,10 @@
 
 发布版本默认使用 `1.0`。切换版本时，在同一环境的 **Environment variables** 设置 `RELEASE_VERSION`。构建号取自工作流运行序号和重试次数，所有目标使用同一构建号。开发版项目设置不变。
 
-## 首次验证与重试
+## 发布与重试
 
-- 缺少密钥时，任务在签名前失败并提示缺失项。补齐后可在最新一次 main 运行中选择 Re-run failed jobs。
-- 配齐后，可在 **Actions → Validate ScrollSee → Run workflow** 选择 `main`，勾选 **Upload to TestFlight** 立即发布。默认不勾选，仅跑验证。修改密钥本身不会触发上传。
-- 发布成功的任务显示 **TestFlight upload accepted by Apple**。| `DIST_P12_BASE64` | 一张含私钥的 Apple Distribution 证书，导出为带密码的 .p12 后编码为 Base64 |
-| `DIST_P12_PASSWORD` | 上述 .p12 的导出密码原文 |
-| `PROFILE_APP_BASE64` | 主应用的 App Store Connect 描述文件，编码为 Base64 |
-| `PROFILE_BROADCAST_BASE64` | Broadcast 扩展的 App Store Connect 描述文件，编码为 Base64 |
-| `PROFILE_SHARE_BASE64` | Share 扩展的 App Store Connect 描述文件，编码为 Base64 |
+按 [AGENTS.md](../AGENTS.md) 在目标提交上创建一个新标签并只推送该标签。标签用于触发发布，不改变应用版本号。
 
-三个描述文件须使用同一张 Apple Distribution 证书，启用对应 App Group。使用 `base64 -i "文件路径" | pbcopy` 复制单个文件的编码，直接粘贴到 GitHub 环境密钥。不要将证书、密码、密钥或编码结果写入仓库。Git 忽略规则只保护未跟踪文件。分发签名只在 GitHub 托管的 macOS 运行器上进行，不会请求自动创建或撤销证书。团队密钥可访问该团队的其他应用，建议此工作流专用并限制访问。
-
-在 [App Store Connect](https://appstoreconnect.apple.com/apps) 的 TestFlight 标签查看处理结果，按实际情况完成出口合规和测试组设置。
-- 签名错误时检查团队权限、三个 Bundle ID 和 App Group。密钥只在发布任务中写入临时目录，结束时清理。不要把签名文件或导出日志作为公开附件上传。
+- 签名失败时检查环境密钥、三个 Bundle ID、团队和 App Group。修复环境配置后，在原标签的运行页选择 Re-run failed jobs。若修复涉及代码，则合入后创建新标签。
+- 上传状态不明时，先查 [App Store Connect](https://appstoreconnect.apple.com/apps) 避免重复上传。看到 **TestFlight upload accepted by Apple** 表示已接收，后续处理和测试组可用性仍需在 TestFlight 查看。
+- 不要上传签名文件或原始归档日志作为公开附件。
