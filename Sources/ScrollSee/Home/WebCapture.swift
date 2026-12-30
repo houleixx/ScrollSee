@@ -25,7 +25,7 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let candidate = text.contains("://") ? text : "https://" + text
         guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), url.host != nil else {
-            error = "请输入有效的 HTTP 或 HTTPS 网页地址。"
+            error = tr("请输入有效的 HTTP 或 HTTPS 网页地址。")
             return
         }
         loaded = false
@@ -65,7 +65,7 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loaded = false
         loading = false
-        error = "网页进程已停止，请刷新后重试。"
+        error = tr("网页进程已停止，请刷新后重试。")
     }
 
     #if DEBUG
@@ -93,8 +93,8 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         case changed, noPage
         var errorDescription: String? {
             switch self {
-            case .changed: "网页正在改变或无限滚动，无法可靠截取整页。请等待加载完成后重试。"
-            case .noPage: "请先打开并加载完成一个网页。"
+            case .changed: tr("网页正在改变或无限滚动，无法可靠截取整页。请等待加载完成后重试。")
+            case .noPage: tr("请先打开并加载完成一个网页。")
             }
         }
     }
@@ -107,7 +107,7 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let viewport = webView.bounds.size
         guard viewport.width > 0, viewport.height > 0 else { throw CaptureFailure.noPage }
         progress = 0
-        stage = "正在加载整页"
+        stage = tr("正在加载整页")
         defer {
             progress = nil
             stage = ""
@@ -208,7 +208,7 @@ final class WebCaptureBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
             try await settle(at: 0)
             let height = pageHeight()
-            stage = "正在截取高清长图"
+            stage = tr("正在截取高清长图")
             let config = WKSnapshotConfiguration()
             config.rect = CGRect(origin: .zero, size: viewport)
             config.afterScreenUpdates = true
@@ -263,17 +263,17 @@ struct WebCapture: View {
                 HStack(spacing: 10) {
                     Button { browser.back() } label: { Image(systemName: "chevron.left") }
                         .disabled(!browser.canGoBack)
-                        .accessibilityLabel("返回上一页")
-                    TextField("输入或粘贴网址", text: $browser.address)
+                        .accessibilityLabel(tr("返回上一页"))
+                    TextField(tr("输入或粘贴网址"), text: $browser.address)
                         .textContentType(.URL).keyboardType(.URL)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .submitLabel(.go).focused($editing)
                         .onSubmit { open() }
                     if browser.loaded && !editing {
                         Button { browser.reload() } label: { Image(systemName: "arrow.clockwise") }
-                            .accessibilityLabel("刷新网页")
+                            .accessibilityLabel(tr("刷新网页"))
                     } else {
-                        Button("打开") { open() }
+                        Button(tr("打开")) { open() }
                             .disabled(browser.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -288,8 +288,8 @@ struct WebCapture: View {
                         .allowsHitTesting(captureTask == nil)
                     if browser.loading { ProgressView().padding(16) }
                     if !browser.loaded && !browser.loading && browser.webView.url == nil {
-                        ContentUnavailableView("网页整页截图", systemImage: "globe",
-                            description: Text("输入网址，或从浏览器分享至 ScrollSee。"))
+                        ContentUnavailableView(tr("网页整页截图"), systemImage: "globe",
+                            description: Text(tr("输入网址，或从浏览器分享至 ScrollSee。")))
                             .background(Color.page)
                     }
                 }
@@ -310,7 +310,7 @@ struct WebCapture: View {
                             } catch { browser.error = error.localizedDescription }
                         }
                     } label: {
-                        Label("截取整页", systemImage: "camera.viewfinder")
+                        Label(tr("截取整页"), systemImage: "camera.viewfinder")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                         .tint(Color.primaryFill)
@@ -324,10 +324,10 @@ struct WebCapture: View {
                     VStack(spacing: 6) {
                         ProgressView(value: browser.progress ?? 0)
                         HStack {
-                            Text(browser.stage.isEmpty ? "正在加载整页" : browser.stage)
+                            Text(browser.stage.isEmpty ? tr("正在加载整页") : browser.stage)
                                 .font(.subheadline).lineLimit(1)
                             Spacer()
-                            Button("取消") { captureTask?.cancel() }.tint(.dismissInk)
+                            Button(tr("取消")) { captureTask?.cancel() }.tint(.dismissInk)
                         }
                     }.padding(14)
                         .opacity(browser.progress == nil ? 0 : 1)
@@ -336,10 +336,10 @@ struct WebCapture: View {
                 }
             }
             .background(Color.screen)
-            .navigationTitle("网页截图").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("网页截图")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }.tint(.dismissInk).disabled(captureTask != nil)
+                    Button(tr("关闭")) { dismiss() }.tint(.dismissInk).disabled(captureTask != nil)
                 }
             }
         }
@@ -356,8 +356,8 @@ struct WebCapture: View {
             if ProcessInfo.processInfo.arguments.contains("-webCaptureFixture") { browser.loadFixture() }
             #endif
         }
-        .alert("提示", isPresented: Binding(get: { browser.error != nil }, set: { if !$0 { browser.error = nil } })) {
-            Button("好") {}
+        .alert(tr("提示"), isPresented: Binding(get: { browser.error != nil }, set: { if !$0 { browser.error = nil } })) {
+            Button(tr("好")) {}
         } message: { Text(browser.error ?? "") }
     }
 

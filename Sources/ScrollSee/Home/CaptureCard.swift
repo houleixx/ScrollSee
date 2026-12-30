@@ -18,23 +18,24 @@ struct CaptureCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if recording {
-                Label("录制已开始", systemImage: "record.circle.fill")
+                Label(tr("录制已开始"), systemImage: "record.circle.fill")
                     .font(.subheadline.bold())
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .background(.white.opacity(0.16), in: Capsule())
-                Text("请切换到要截图的 App")
+                Text(tr("请切换到要截图的 App"))
                     .font(.title2.bold())
-                Label("从屏幕底部上滑并停顿，选择目标 App，再慢慢向上滑动。", systemImage: "rectangle.on.rectangle")
+                Label(tr("从屏幕底部上滑并停顿，选择目标 App，再慢慢向上滑动。"), systemImage: "rectangle.on.rectangle")
                     .font(.body).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("截完后，点顶部红色标记结束直播。")
+                Text(tr("截完后，点顶部红色标记结束直播。"))
                     .font(.subheadline.weight(.medium))
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("滚动截图").font(.title.bold()).padding(.bottom, 4)
-                    instruction(1, "点下方按钮，再点「开始直播」")
-                    instruction(2, "切到目标页面，慢慢上滑")
-                    instruction(3, "点顶部红色标记结束直播")
+                    Text(tr("滚动截图")).font(.title.bold())
+                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
+                    instruction(1, tr("点下方按钮，再点「开始直播」"))
+                    instruction(2, tr("切到目标页面，慢慢上滑"))
+                    instruction(3, tr("点顶部红色标记结束直播"))
                 }
                 .padding(.trailing, typeSize <= .large ? 86 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,7 +80,7 @@ struct CaptureCard: View {
 
     // Keep ReplayKit as the touch target across the whole visible button.
     private var startButton: some View {
-        Label("开始滚动截图", systemImage: "record.circle")
+        Label(tr("开始滚动截图"), systemImage: "record.circle")
             .font(.headline.bold())
             .foregroundStyle(Color.primaryInk)
             .padding(.vertical, 12)

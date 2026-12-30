@@ -12,10 +12,10 @@ struct Watermark: Codable, Equatable, Sendable {
         case teal, white, black, mint
         var title: String {
             switch self {
-            case .teal: "深青绿（推荐）"
-            case .white: "白色"
-            case .black: "黑色"
-            case .mint: "薄荷绿"
+            case .teal: tr("深青绿（推荐）")
+            case .white: tr("白色")
+            case .black: tr("黑色")
+            case .mint: tr("薄荷绿")
             }
         }
     }
@@ -24,11 +24,11 @@ struct Watermark: Codable, Equatable, Sendable {
         case topLeft, topRight, center, bottomLeft, bottomRight
         var title: String {
             switch self {
-            case .topLeft: "左上"
-            case .topRight: "右上"
-            case .center: "居中"
-            case .bottomLeft: "左下"
-            case .bottomRight: "右下"
+            case .topLeft: tr("左上")
+            case .topRight: tr("右上")
+            case .center: tr("居中")
+            case .bottomLeft: tr("左下")
+            case .bottomRight: tr("右下")
             }
         }
     }

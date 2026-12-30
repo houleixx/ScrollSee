@@ -6,7 +6,7 @@ enum StitchError: String, LocalizedError {
     case size = "图片过小或录屏中途改变了宽度，请检查素材。"
     case limit = "长图超出处理上限，请分段截取。"
     case overlap = "没有找到可靠的重叠内容，请从上往下慢速滚动，或选择有重叠的截图。"
-    var errorDescription: String? { rawValue }
+    var errorDescription: String? { tr(rawValue) }
 }
 
 struct Cleanup: Codable, Equatable, Sendable {

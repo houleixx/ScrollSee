@@ -22,7 +22,7 @@ struct JoinPicker: View {
     private var content: some View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
-                Text("选择拼接方式").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(tr("选择拼接方式")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button { select(nil) } label: {
                     Image(systemName: "xmark").font(.footnote.bold())
@@ -31,11 +31,11 @@ struct JoinPicker: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("取消")
+                .accessibilityLabel(tr("取消"))
             }
             .padding(.leading, 6).padding(.trailing, -7)
-            option(.vertical, title: "上下拼接", detail: "自动去重")
-            option(.horizontal, title: "左右拼接", detail: "等高并排")
+            option(.vertical, title: tr("上下拼接"), detail: tr("自动去重"))
+            option(.horizontal, title: tr("左右拼接"), detail: tr("等高并排"))
         }
         .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 18)
     }

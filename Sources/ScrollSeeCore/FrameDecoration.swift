@@ -8,11 +8,11 @@ struct FrameDecoration: Codable, Equatable, Sendable {
 
         var title: String {
             switch self {
-            case .white: "白色"
-            case .black: "黑色"
-            case .mint: "薄荷绿"
-            case .graphitePhone: "深灰"
-            case .silverPhone: "银色"
+            case .white: tr("白色")
+            case .black: tr("黑色")
+            case .mint: tr("薄荷绿")
+            case .graphitePhone: tr("深灰")
+            case .silverPhone: tr("银色")
             }
         }
         var isPhone: Bool { self == .graphitePhone || self == .silverPhone }
@@ -31,9 +31,9 @@ struct FrameDecoration: Codable, Equatable, Sendable {
         case thin, regular, wide
         var title: String {
             switch self {
-            case .thin: "窄"
-            case .regular: "标准"
-            case .wide: "宽"
+            case .thin: tr("窄")
+            case .regular: tr("标准")
+            case .wide: tr("宽")
             }
         }
         var factor: CGFloat {
@@ -50,9 +50,9 @@ struct FrameDecoration: Codable, Equatable, Sendable {
 
         var title: String {
             switch self {
-            case .full: "无开孔"
-            case .notch: "刘海屏"
-            case .island: "灵动岛"
+            case .full: tr("无开孔")
+            case .notch: tr("刘海屏")
+            case .island: tr("灵动岛")
             }
         }
     }

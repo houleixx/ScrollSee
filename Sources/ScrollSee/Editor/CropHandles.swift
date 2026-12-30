@@ -44,7 +44,7 @@ struct CropHandles: View {
                 .onEnded { _ in dragStart = nil }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(upper ? "顶部剪刀" : "底部剪刀")
+        .accessibilityLabel(upper ? tr("顶部剪刀") : tr("底部剪刀"))
         .accessibilityValue(value.wrappedValue.formatted(.percent.precision(.fractionLength(1))))
         .accessibilityAdjustableAction {
             value.wrappedValue = max(

@@ -44,7 +44,7 @@ targets:
   Broadcast:
     type: app-extension
     platform: iOS
-    sources: [Sources/Broadcast, Sources/Shared, Sources/ScrollSeeCore/CaptureMotion.swift]
+    sources: [Sources/Broadcast, Sources/Shared, Sources/ScrollSeeCore/CaptureMotion.swift, Sources/ScrollSeeCore/AppLanguage.swift]
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
@@ -67,7 +67,7 @@ targets:
   Share:
     type: app-extension
     platform: iOS
-    sources: [Sources/Share, Sources/ScrollSee/Brand.swift, Sources/Shared/Inbox.swift, Sources/ScrollSeeCore/WebLinkInbox.swift]
+    sources: [Sources/Share, Sources/ScrollSee/Brand.swift, Sources/Shared/Inbox.swift, Sources/ScrollSeeCore/WebLinkInbox.swift, Sources/ScrollSeeCore/AppLanguage.swift, Sources/Shared/Localization]
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"

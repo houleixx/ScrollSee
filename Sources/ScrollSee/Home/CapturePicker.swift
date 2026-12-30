@@ -15,8 +15,8 @@ struct CapturePicker: UIViewRepresentable {
             picker.showsMicrophoneButton = false
             addSubview(picker)
             isAccessibilityElement = true
-            accessibilityLabel = "开始滚动截图"
-            accessibilityHint = "打开系统录屏面板，选择开始直播"
+            accessibilityLabel = tr("开始滚动截图")
+            accessibilityHint = tr("打开系统录屏面板，选择开始直播")
             accessibilityTraits = .button
         }
 

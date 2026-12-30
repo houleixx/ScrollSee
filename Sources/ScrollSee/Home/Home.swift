@@ -5,7 +5,8 @@ import UserNotifications
 struct Home: View {
     @ObservedObject var notifications: CaptureNotifications
     @Binding var appearance: AppAppearance
-    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppLanguage.key, store: AppLanguage.defaults) private var language: AppLanguage = .system
+    @State private var settings = false
     @Environment(\.scenePhase) private var phase
     @State private var selection = [PhotosPickerItem]()
     @State private var pendingPhotos = [Data]()
@@ -40,27 +41,27 @@ struct Home: View {
                             .onChange(of: recording) {
                                 if recording {
                                     UIAccessibility.post(notification: .announcement,
-                                        argument: "录制已开始，请切换到要截图的 App，缓慢向上滑动。")
+                                        argument: tr("录制已开始，请切换到要截图的 App，缓慢向上滑动。"))
                                 }
                             }
-                        Text("截图工具").font(.headline).padding(.bottom, -8)
+                        Text(tr("截图工具")).font(.headline).padding(.bottom, -8)
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 10) {
                             Button { showWeb = true } label: {
-                                row("globe", "网页截图", "输入网址或从浏览器分享")
+                                row("globe", tr("网页截图"), tr("输入网址或从浏览器分享"))
                             }.accessibilityIdentifier("webCapture")
                             PhotosPicker(
                                 selection: $selection, maxSelectionCount: 12, selectionBehavior: .ordered,
                                 matching: .images
                             ) {
-                                row("photo.stack", "拼接截图", "上下去重或左右拼接，最多 12 张")
+                                row("photo.stack", tr("拼接截图"), tr("上下去重或左右拼接，最多 12 张"))
                             }
                             PhotosPicker(selection: $video, matching: .videos) {
-                                row("play.rectangle", "录屏转长图", "从相册选择录屏，自动拼接成长截图")
+                                row("play.rectangle", tr("录屏转长图"), tr("从相册选择录屏，自动拼接成长截图"))
                             }
                         }.buttonStyle(HomePressStyle())
                         if !recent.isEmpty {
-                            Text("最近截图").font(.headline)
+                            Text(tr("最近截图")).font(.headline)
                         }
                     }
                     .buttonStyle(.borderless)
@@ -88,7 +89,7 @@ struct Home: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Color.actionInk)
                         .buttonStyle(HomePressStyle())
-                        Label("仅在本机处理，不录制声音", systemImage: "lock.shield")
+                        Label(tr("仅在本机处理，不录制声音"), systemImage: "lock.shield")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     }
                     .listRowInsets(EdgeInsets(top: recent.isEmpty ? 14 : 4, leading: 20, bottom: 24, trailing: 20))
@@ -96,15 +97,19 @@ struct Home: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
+            .id(language)
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .listRowSpacing(0)
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $settings) {
+                SettingsView(language: $language, appearance: $appearance)
+            }
             .disabled(loading)
             .overlay {
                 if loading {
-                    ProgressView("正在导入").padding().background(
+                    ProgressView(tr("正在导入")).padding().background(
                         .regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
@@ -155,7 +160,7 @@ struct Home: View {
             // A notification tap may reach the delegate just after activation.
             try? await Task.sleep(for: .milliseconds(250))
             while !Task.isCancelled {
-                if current == nil && !loading && !tutorial && !shareGuide && !showWeb && !chooseDirection {
+                if current == nil && !loading && !tutorial && !settings && !shareGuide && !showWeb && !chooseDirection {
                     refresh()
                 }
                 // The extension can finish after Home becomes active, even without notification permission.
@@ -163,7 +168,10 @@ struct Home: View {
             }
         }
         .onChange(of: notifications.requestedCapture) {
-            if phase == .active, notifications.requestedCapture != nil { refresh() }
+            if phase == .active, !settings, notifications.requestedCapture != nil { refresh() }
+        }
+        .onChange(of: settings) {
+            if !settings { refresh() }
         }
         .sheet(isPresented: $shareGuide, onDismiss: refresh) {
             WebShareGuide()
@@ -201,22 +209,22 @@ struct Home: View {
         }) { item in
             Editor(item: item, newRecording: openedAutomatically)
         }
-        .alert("删除这张截图？", isPresented: Binding(
+        .alert(tr("删除这张截图？"), isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
         ), presenting: deleting) { item in
-            Button("删除", role: .destructive) {
+            Button(tr("删除"), role: .destructive) {
                 do {
                     try item.delete()
                     clearNotices(for: item)
                     refresh()
                 } catch { self.error = error.localizedDescription }
             }
-            Button("取消", role: .cancel) {}
+            Button(tr("取消"), role: .cancel) {}
         } message: { _ in
-            Text("本机素材和编辑记录将永久删除。相册里的原图、视频和已保存图片不受影响。")
+            Text(tr("本机素材和编辑记录将永久删除。相册里的原图、视频和已保存图片不受影响。"))
         }
-        .alert("提示", isPresented: Binding(get: { error != nil }, set: { _ in error = nil })) {
-            Button("好") {}
+        .alert(tr("提示"), isPresented: Binding(get: { error != nil }, set: { _ in error = nil })) {
+            Button(tr("好")) {}
         } message: {
             Text(error ?? "")
         }
@@ -236,7 +244,7 @@ struct Home: View {
                     VStack(alignment: .trailing, spacing: 8) {
                         tutorialAction
                         notificationAction
-                        appearanceAction
+                        settingsAction
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -255,7 +263,7 @@ struct Home: View {
         HStack(spacing: 8) {
             tutorialAction
             notificationAction
-            appearanceAction
+            settingsAction
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -266,7 +274,7 @@ struct Home: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "questionmark.circle").font(.title3)
-                Text("教程").font(.subheadline.weight(.semibold))
+                Text(tr("教程")).font(.subheadline.weight(.semibold))
             }
             .fixedSize()
             .padding(.horizontal, 12)
@@ -274,7 +282,7 @@ struct Home: View {
             .actionSurface(Capsule())
             .contentShape(Capsule())
         }
-        .accessibilityLabel("使用教程")
+        .accessibilityLabel(tr("使用教程"))
     }
 
     @ViewBuilder
@@ -283,42 +291,28 @@ struct Home: View {
             Button {
                 Task { await checkNotifications(fromButton: true) }
             } label: {
-                Label("通知", systemImage: "bell.badge").font(.subheadline.weight(.semibold))
+                Label(tr("通知"), systemImage: "bell.badge").font(.subheadline.weight(.semibold))
                     .fixedSize().padding(.horizontal, 8)
                     .frame(minHeight: 44).actionSurface(Capsule())
             }
-            .accessibilityLabel("开启完成通知")
+            .accessibilityLabel(tr("开启完成通知"))
         }
     }
 
-    private var appearanceAction: some View {
-        Menu {
-            ForEach(AppAppearance.allCases, id: \.self) { mode in
-                Button {
-                    appearance = mode
-                } label: {
-                    if appearance == mode {
-                        Label(mode.title, systemImage: "checkmark")
-                    } else {
-                        Text(mode.title)
-                    }
-                }
-                .accessibilityIdentifier("appearance-" + mode.rawValue)
-            }
-        } label: {
-            Image(systemName: appearance.symbol)
+    private var settingsAction: some View {
+        Button { settings = true } label: {
+            Image(systemName: "gearshape")
                 .font(.headline)
                 .frame(width: 44, height: 44)
                 .actionSurface(Circle())
         }
-        .accessibilityLabel("外观")
-        .accessibilityValue("\(appearance.title)，当前\(colorScheme == .dark ? "深色" : "浅色")")
-        .accessibilityIdentifier("appearanceMode")
+        .accessibilityLabel(tr("设置"))
+        .accessibilityIdentifier("settings")
     }
 
     private var controlCenterHelp: some View {
         Button { tutorial = true } label: {
-            Label("控制中心教程", systemImage: "record.circle")
+            Label(tr("控制中心教程"), systemImage: "record.circle")
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityIdentifier("controlCenterTutorial")
@@ -326,7 +320,7 @@ struct Home: View {
 
     private var webShareHelp: some View {
         Button { shareGuide = true } label: {
-            Label("网页分享教程", systemImage: "square.and.arrow.up")
+            Label(tr("网页分享教程"), systemImage: "square.and.arrow.up")
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityIdentifier("webShareTutorial")
@@ -581,7 +575,7 @@ private struct RecentRow: View {
     private var deleteButton: some View {
         let progress = (inset - spacing) / buttonWidth
         return Button(role: .destructive, action: confirmDeletion) {
-            Text("删除").font(.headline).foregroundStyle(.white)
+            Text(tr("删除")).font(.headline).foregroundStyle(.white)
                 .frame(width: buttonWidth).frame(maxHeight: .infinity)
                 .background(Color(red: 0.8, green: 0.15, blue: 0.17), in: entryShape)
                 .scaleEffect(reduceMotion ? 1 : 0.92 + 0.08 * progress, anchor: .leading)
@@ -603,13 +597,13 @@ private struct RecentRow: View {
         case .draft:
             HStack(spacing: 6) {
                 Circle().frame(width: 6, height: 6).accessibilityHidden(true)
-                Text("未保存 · 点击继续")
+                Text(tr("未保存 · 点击继续"))
             }
             .foregroundStyle(Color.draftInk)
         case .edited:
-            Text("已编辑，待保存").foregroundStyle(Color.lagoon)
+            Text(tr("已编辑，待保存")).foregroundStyle(Color.lagoon)
         case .saved:
-            Text("已保存").foregroundStyle(Color.savedInk)
+            Text(tr("已保存")).foregroundStyle(Color.savedInk)
         }
     }
 
@@ -628,7 +622,7 @@ private struct RecentRow: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(item.state.created.formatted(date: .numeric, time: .shortened))
+                    Text(item.state.created, format: .dateTime.year().month(.twoDigits).day().hour().minute())
                         .font(.subheadline.weight(.semibold))
                         .minimumScaleFactor(0.85)
                     saveStatus.font(.footnote.weight(.medium))
@@ -641,7 +635,7 @@ private struct RecentRow: View {
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("recentCapture")
-        .accessibilityAction(named: "删除", confirmDeletion)
+        .accessibilityAction(named: tr("删除"), confirmDeletion)
     }
 }
 

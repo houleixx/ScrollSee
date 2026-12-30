@@ -41,7 +41,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         noticeID = nil
         last = -.infinity
         motion = CaptureMotion()
-        guard let root = Inbox.root else { return fail("请检查 ScrollSee 的 App Group 配置") }
+        guard let root = Inbox.root else { return fail(tr("请检查 ScrollSee 的 App Group 配置")) }
         let url = root.appendingPathComponent("\(Date().timeIntervalSince1970).pending")
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -72,7 +72,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard shouldWrite(frame, at: time) else { return }
         if count >= 300 {
             complete(automatic: false)
-            return fail("已达到单次采集上限，请返回 ScrollSee 查看")
+            return fail(tr("已达到单次采集上限，请返回 ScrollSee 查看"))
         }
         // Motion detection uses only a tiny gray sample; the saved frame must
         // retain every pixel ReplayKit supplies. PNG avoids JPEG ringing on text.
@@ -166,10 +166,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func notify(after delay: TimeInterval?, finished: Bool = false) {
         guard let noticeID else { return }
         let message = UNMutableNotificationContent()
-        message.title = finished ? "录屏已结束" : "滚动截图采集完成"
+        message.title = finished ? tr("录屏已结束") : tr("滚动截图采集完成")
         message.interruptionLevel = .active
         message.body = finished
-            ? "轻点查看并编辑长图。" : "请点顶部红色标记结束录屏，再返回 ScrollSee 查看长图。"
+            ? tr("轻点查看并编辑长图。") : tr("请点顶部红色标记结束录屏，再返回 ScrollSee 查看长图。")
         let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
         // Reusing the ID of an already delivered notification can update it
         // silently. End-of-broadcast reminders are a separate delivery.

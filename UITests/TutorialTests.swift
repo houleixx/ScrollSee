@@ -2,6 +2,14 @@ import XCTest
 
 final class TutorialTests: XCTestCase {
     @MainActor
+    private func launchInChinese(_ app: XCUIApplication) {
+        if !app.launchArguments.contains("-appLanguage") {
+            app.launchArguments += ["-appLanguage", "zh-Hans"]
+        }
+        app.launch()
+    }
+
+    @MainActor
     private func assertCaptureHomeActionLayout(_ app: XCUIApplication) {
         let start = app.buttons["开始滚动截图"]
         let lastStep = app.staticTexts["点顶部红色标记结束直播"]
@@ -20,7 +28,7 @@ final class TutorialTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-resetTutorialForUITests", "-appAppearance", "light",
                                "-webCaptureFixture", "-notificationStatusForUITests", "authorized"]
-        app.launch()
+        launchInChinese(app)
         func snapshot(_ name: String) {
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = name
@@ -50,7 +58,7 @@ final class TutorialTests: XCTestCase {
             add(image)
         }
         app.launchArguments = ["-resetTutorialForUITests", "-appAppearance", "dark"]
-        app.launch()
+        launchInChinese(app)
         XCTAssertTrue(app.staticTexts["长按屏幕录制"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["第 1 步，共 3 步"].exists)
         capture("ControlCenter")
@@ -69,7 +77,7 @@ final class TutorialTests: XCTestCase {
         XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 4))
         app.terminate()
         app.launchArguments = ["-appAppearance", "dark"]
-        app.launch()
+        launchInChinese(app)
         XCTAssertTrue(app.buttons["使用教程"].waitForExistence(timeout: 6))
         let start = app.buttons["开始滚动截图"]
         XCTAssertTrue(start.isHittable)
@@ -116,8 +124,8 @@ extension TutorialTests {
         let app = XCUIApplication()
         for status in ["denied", "authorized"] {
             app.launchArguments = ["-tutorialCompleted", "YES", "-notificationStatusForUITests", status]
-            app.launch()
-            XCTAssertTrue(app.buttons["appearanceMode"].waitForExistence(timeout: 5))
+            launchInChinese(app)
+            XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["使用教程"].exists)
             XCTAssertFalse(app.buttons["系统通知设置"].exists)
             let enable = app.buttons["开启完成通知"]
@@ -136,35 +144,67 @@ extension TutorialTests {
 #if targetEnvironment(simulator)
 extension TutorialTests {
     @MainActor
+    func testLanguageSwitchPersists() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-notificationStatusForUITests", "authorized",
+                               "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        func choose(_ language: String, title: String) {
+            app.buttons["settings"].tap()
+            let option = app.buttons["language-" + language]
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["appearance-dark"].isHittable)
+            option.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+            XCTAssertTrue(option.isSelected)
+            app.navigationBars[title].buttons.firstMatch.tap()
+        }
+        choose("en", title: "Settings")
+        XCTAssertTrue(app.buttons["Start Scrolling Capture"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Screenshot Tools"].exists)
+        let home = XCTAttachment(screenshot: app.screenshot())
+        home.name = "EnglishHome"
+        home.lifetime = .keepAlways
+        add(home)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["User Guide"].waitForExistence(timeout: 5))
+        app.buttons["User Guide"].tap()
+        XCTAssertTrue(app.staticTexts["Hold Screen Recording"].waitForExistence(timeout: 5))
+        app.buttons["Skip"].tap()
+        choose("zh-Hans", title: "设置")
+        XCTAssertTrue(app.buttons["开始滚动截图"].waitForExistence(timeout: 5))
+        choose("system", title: "设置")
+        XCTAssertTrue(app.staticTexts["截图工具"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testAppearanceSwitchPersists() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-resetAppearanceForUITests"]
-        app.launch()
+        launchInChinese(app)
         let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if permission.waitForExistence(timeout: 3) {
             let allow = permission.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
             if allow.exists { allow.tap() }
         }
-        let appearance = app.buttons["appearanceMode"]
-        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
-        XCTAssertTrue(appearance.isHittable)
-        XCTAssertTrue((appearance.value as? String)?.hasPrefix("跟随系统") == true)
-
-        func choose(_ identifier: String, title: String) {
-            appearance.tap()
-            let identified = app.buttons[identifier]
-            let option = identified.exists ? identified : app.buttons[title]
+        let settings = app.buttons["settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        func verifySelection(_ mode: String) {
+            let option = app.buttons["appearance-" + mode]
             XCTAssertTrue(option.waitForExistence(timeout: 5))
-            option.tap()
+            XCTAssertTrue(option.isSelected)
         }
-        func waitForMode(_ value: String) {
-            let predicate = NSPredicate(format: "value == %@", value)
-            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: appearance)],
-                                          timeout: 8), .completed)
+        func choose(_ mode: String) {
+            app.buttons["appearance-" + mode].tap()
+            verifySelection(mode)
+            app.navigationBars["设置"].buttons.firstMatch.tap()
         }
-        choose("appearance-dark", title: "深色")
-        waitForMode("深色，当前深色")
+        verifySelection("system")
+        choose("dark")
         assertCaptureHomeActionLayout(app)
         let home = XCTAttachment(screenshot: app.screenshot())
         home.name = "DarkHome"
@@ -172,24 +212,20 @@ extension TutorialTests {
         add(home)
         app.terminate()
         app.launchArguments = ["-tutorialCompleted", "YES"]
-        app.launch()
-        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
-        waitForMode("深色，当前深色")
-        choose("appearance-light", title: "浅色")
-        waitForMode("浅色，当前浅色")
+        launchInChinese(app)
+        settings.tap()
+        verifySelection("dark")
+        choose("light")
         assertCaptureHomeActionLayout(app)
         let lightHome = XCTAttachment(screenshot: app.screenshot())
         lightHome.name = "LightCaptureHome"
         lightHome.lifetime = .keepAlways
         add(lightHome)
         app.terminate()
-        app.launch()
-        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
-        waitForMode("浅色，当前浅色")
-        choose("appearance-system", title: "跟随系统")
-        let system = NSPredicate(format: "value BEGINSWITH %@", "跟随系统")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: system, object: appearance)],
-                                      timeout: 8), .completed)
+        launchInChinese(app)
+        settings.tap()
+        verifySelection("light")
+        choose("system")
     }
 
     @MainActor
@@ -198,7 +234,7 @@ extension TutorialTests {
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-recentFixture", "-appAppearance", "dark",
                                "-notificationStatusForUITests", "authorized"]
-        app.launch()
+        launchInChinese(app)
         let row = app.buttons["recentCapture"].firstMatch
         for attempt in 0..<3 {
             XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -221,7 +257,7 @@ extension TutorialTests {
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-toolbarFixture", "-appAppearance", "dark",
                                "-notificationStatusForUITests", "authorized"]
-        app.launch()
+        launchInChinese(app)
         let crop = app.buttons["裁剪"]
         XCTAssertTrue(crop.waitForExistence(timeout: 15))
         crop.tap()
@@ -244,12 +280,68 @@ extension TutorialTests {
     }
 
     @MainActor
+    private func captureEnglish(_ app: XCUIApplication, _ screen: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "English" + screen
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    @MainActor
+    func testEnglishScreens() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-appLanguage", "en", "-appAppearance", "light",
+                               "-notificationStatusForUITests", "authorized"]
+        app.launch()
+        XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 8))
+        captureEnglish(app, "Home")
+        app.buttons["settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["language-en"].isSelected)
+        XCTAssertTrue(app.buttons["appearance-dark"].isHittable)
+        captureEnglish(app, "Settings")
+        app.navigationBars["Settings"].buttons.firstMatch.tap()
+        app.buttons["User Guide"].tap()
+        for step in 1...3 {
+            XCTAssertTrue(app.staticTexts["Step \(step) of 3"].waitForExistence(timeout: 5))
+            captureEnglish(app, "Guide\(step)")
+            app.buttons[step == 3 ? "Get Started" : "Next"].tap()
+        }
+        app.buttons["webCapture"].tap()
+        XCTAssertTrue(app.navigationBars["Web Capture"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Capture Full Page"].exists)
+        captureEnglish(app, "Web")
+    }
+
+    @MainActor
+    func testEnglishEditor() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-toolbarFixture", "-appLanguage", "system",
+                               "-AppleLanguages", "(en)", "-notificationStatusForUITests", "authorized"]
+        app.launch()
+        XCTAssertTrue(app.buttons["frameTool"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.buttons["frameTool"].label, "Frame")
+        captureEnglish(app, "Editor")
+        app.buttons["frameTool"].tap()
+        XCTAssertTrue(app.staticTexts["Background"].waitForExistence(timeout: 5))
+        app.buttons["frame-graphitePhone"].tap()
+        captureEnglish(app, "Frame")
+        XCTAssertTrue(app.buttons["watermarkTool"].isHittable)
+        app.buttons["watermarkTool"].tap()
+        XCTAssertEqual(app.switches["watermarkEnabled"].label, "Add Watermark")
+        app.switches["watermarkEnabled"].tap()
+        captureEnglish(app, "Watermark")
+    }
+
+    @MainActor
     func testToolbarSwitching() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-toolbarFixture", "-appAppearance", "dark",
                                "-notificationStatusForUITests", "authorized"]
-        app.launch()
+        launchInChinese(app)
         XCTAssertTrue(app.buttons["frameTool"].waitForExistence(timeout: 15))
         for name in ["裁剪", "遮挡", "标注", "frameTool", "watermarkTool", "watermarkTool", "裁剪", "裁剪"] {
             let tool = app.buttons[name]
@@ -267,7 +359,7 @@ extension TutorialTests {
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-toolbarFixture", "-appAppearance", "dark",
                                "-notificationStatusForUITests", "authorized"]
-        app.launch()
+        launchInChinese(app)
         let frames = app.buttons["frameTool"]
         XCTAssertTrue(frames.waitForExistence(timeout: 12))
         frames.tap()
@@ -301,7 +393,7 @@ extension TutorialTests {
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-toolbarFixture", "-appAppearance", "dark",
                                "-notificationStatusForUITests", "authorized"]
-        app.launch()
+        launchInChinese(app)
         let tool = app.buttons["watermarkTool"]
         XCTAssertTrue(tool.waitForExistence(timeout: 15))
         tool.tap()
@@ -328,7 +420,7 @@ extension TutorialTests {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-tutorialCompleted", "YES", "-webCaptureFixture", "-appAppearance", "dark"]
-        app.launch()
+        launchInChinese(app)
         let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if permission.waitForExistence(timeout: 3) {
             let allow = permission.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch

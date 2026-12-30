@@ -27,11 +27,11 @@ struct JoinEditor: View {
         NavigationStack {
             VStack(spacing: 12) {
                 HStack {
-                    Button("上一处") { index -= 1 }.disabled(index == 0)
+                    Button(tr("上一处")) { index -= 1 }.disabled(index == 0)
                     Spacer()
-                    Text("接缝 \(index + 1) / \(cuts.count - 1)").monospacedDigit()
+                    Text(String(format: tr("接缝 %lld / %lld"), index + 1, cuts.count - 1)).monospacedDigit()
                     Spacer()
-                    Button("下一处") { index += 1 }.disabled(index + 2 == cuts.count)
+                    Button(tr("下一处")) { index += 1 }.disabled(index + 2 == cuts.count)
                 }.padding(.horizontal)
                 GeometryReader { proxy in
                     let vertical = strip.vertical
@@ -51,17 +51,17 @@ struct JoinEditor: View {
                             .allowsHitTesting(false)
                     }
                 }.background(Color.page)
-                Text(strip.vertical ? "分别上下拖动两张图，让内容在绿线处衔接" : "分别左右拖动两张图，让内容在绿线处衔接")
+                Text(strip.vertical ? tr("分别上下拖动两张图，让内容在绿线处衔接") : tr("分别左右拖动两张图，让内容在绿线处衔接"))
                     .font(.subheadline).foregroundStyle(Color.detailInk)
-                Button("重置全部接缝") { cuts = strip.automatic }
+                Button(tr("重置全部接缝")) { cuts = strip.automatic }
                     .frame(minHeight: 44).disabled(cuts == strip.automatic)
             }
             .background(Color.screen)
-            .navigationTitle("调整拼接").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("调整拼接")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tint(.dismissInk) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("取消")) { dismiss() }.tint(.dismissInk) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
+                    Button(tr("完成")) {
                         if cuts == original { dismiss() } else if hasEdits { confirm = true } else { finish() }
                     }
                 }
@@ -69,11 +69,11 @@ struct JoinEditor: View {
             .disabled(busy)
             .overlay { if busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
             .confirmationDialog(
-                "调整接缝会改变图片位置，并清除现有裁剪和标记。", isPresented: $confirm, titleVisibility: .visible
+                tr("调整接缝会改变图片位置，并清除现有裁剪和标记。"), isPresented: $confirm, titleVisibility: .visible
             ) {
-                Button("清除编辑并应用", role: .destructive) { finish() }
+                Button(tr("清除编辑并应用"), role: .destructive) { finish() }
             }
-            .alert("无法合成，请调整接缝后重试", isPresented: $failed) { Button("好") {} }
+            .alert(tr("无法合成，请调整接缝后重试"), isPresented: $failed) { Button(tr("好")) {} }
         }.tint(.flatAction)
     }
 
@@ -148,8 +148,8 @@ private struct JoinSide: View {
                 .onEnded { _ in origin = nil }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(vertical ? (first ? "上图底边" : "下图顶边") : (first ? "左图右边" : "右图左边"))
-        .accessibilityValue("\(edge) 像素")
+        .accessibilityLabel(vertical ? (first ? tr("上图底边") : tr("下图顶边")) : (first ? tr("左图右边") : tr("右图左边")))
+        .accessibilityValue(String(format: tr("%lld 像素"), edge))
         .accessibilityAdjustableAction { move(edge + ($0 == .increment ? 1 : -1)) }
     }
 

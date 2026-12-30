@@ -7,18 +7,18 @@ struct Tutorial: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
 
-    private static let pages = [
+    private let pages = [
         (
-            "长按屏幕录制", "打开要截取的页面，从右上角下拉控制中心。长按圆点录制按钮，别直接轻点。",
-            "没有这个按钮？请先在控制中心添加「屏幕录制」。"
+            tr("长按屏幕录制"), tr("打开要截取的页面，从右上角下拉控制中心。长按圆点录制按钮，别直接轻点。"),
+            tr("没有这个按钮？请先在控制中心添加「屏幕录制」。")
         ),
         (
-            "选择 ScrollSee", "勾选 ScrollSee，轻点「开始直播」。倒计时结束前，收起控制中心。",
-            "画面仅在本机处理，不录音。开始前请隐藏敏感信息。"
+            tr("选择 ScrollSee"), tr("勾选 ScrollSee，轻点「开始直播」。倒计时结束前，收起控制中心。"),
+            tr("画面仅在本机处理，不录音。开始前请隐藏敏感信息。")
         ),
         (
-            "慢慢向上滑动", "滑到想截的位置就可以停止，不用等通知。",
-            "结束后，轻点通知或返回 ScrollSee 查看长图。"
+            tr("慢慢向上滑动"), tr("滑到想截的位置就可以停止，不用等通知。"),
+            tr("结束后，轻点通知或返回 ScrollSee 查看长图。")
         ),
     ]
 
@@ -27,11 +27,11 @@ struct Tutorial: View {
             HStack {
                 Text("ScrollSee").font(.system(.title2, design: .rounded, weight: .bold))
                 Spacer()
-                Button("跳过", action: finish).frame(minHeight: 44)
+                Button(tr("跳过"), action: finish).frame(minHeight: 44)
             }
             TabView(selection: $page) {
-                ForEach(Self.pages.indices, id: \.self) { index in
-                    let item = Self.pages[index]
+                ForEach(pages.indices, id: \.self) { index in
+                    let item = pages[index]
                     ScrollView {
                         VStack(spacing: 18) {
                             diagram(index)
@@ -45,7 +45,7 @@ struct Tutorial: View {
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: 30))
                                 .accessibilityHidden(true)
-                            Text("第 \(index + 1) 步，共 3 步")
+                            Text(String(format: tr("第 %lld 步，共 3 步"), index + 1))
                                 .font(.subheadline.bold()).foregroundStyle(Color.lagoon)
                                 .padding(.top, 6)
                             Text(item.0).font(.title.bold()).accessibilityAddTraits(.isHeader)
@@ -53,7 +53,7 @@ struct Tutorial: View {
                             Text(item.1).font(.body).lineSpacing(5)
                             if index == 2 {
                                 Label {
-                                    Text("点屏幕顶部的红色标记，手动结束直播。")
+                                    Text(tr("点屏幕顶部的红色标记，手动结束直播。"))
                                         .multilineTextAlignment(.leading)
                                 } icon: {
                                     Image(systemName: "record.circle").foregroundStyle(.red)
@@ -69,7 +69,7 @@ struct Tutorial: View {
                 }
             }.tabViewStyle(.page(indexDisplayMode: .never))
             HStack(spacing: 7) {
-                ForEach(Self.pages.indices, id: \.self) { i in
+                ForEach(pages.indices, id: \.self) { i in
                     Capsule().fill(Color.lagoon.opacity(page == i ? 1 : 0.2))
                         .frame(width: page == i ? 24 : 7, height: 7)
                 }
@@ -81,12 +81,12 @@ struct Tutorial: View {
                     } label: {
                         Image(systemName: "chevron.left").frame(width: 54, height: 54)
                             .background(scheme == .dark ? Color.actionFill : Color.screen, in: Circle())
-                    }.accessibilityLabel("上一步")
+                    }.accessibilityLabel(tr("上一步"))
                 }
                 Button {
                     if page == 2 { finish() } else { change(1) }
                 } label: {
-                    Text(page == 2 ? "开始使用" : "下一步").font(.headline)
+                    Text(page == 2 ? tr("开始使用") : tr("下一步")).font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .background(Color.primaryFill, in: Capsule())
                         .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
@@ -127,14 +127,14 @@ struct Tutorial: View {
                 }.offset(y: 16)
             case 1:
                 VStack(spacing: 15) {
-                    Text("屏幕录制").font(.headline)
+                    Text(tr("屏幕录制")).font(.headline)
                     HStack {
                         Image(systemName: "viewfinder")
                         Text("ScrollSee").bold()
                         Spacer()
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
                     }.padding(14).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 15))
-                    Text("开始直播").font(.headline).foregroundStyle(.mint)
+                    Text(tr("开始直播")).font(.headline).foregroundStyle(.mint)
                 }.padding(20).frame(width: 245).background(
                     .black.opacity(0.42), in: RoundedRectangle(cornerRadius: 27))
             default:
@@ -167,21 +167,21 @@ struct WebShareGuide: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    step("square.and.arrow.up", "在浏览器中分享",
-                         "打开要截图的网页，点「分享」，在应用列表里选择 ScrollSee。找不到时，滑到列表末尾点「更多」。")
-                    step("paperplane", "发送网页链接",
-                         "确认网址后，点「发送到 ScrollSee」，再点「完成」。")
-                    step("camera.viewfinder", "打开 ScrollSee",
-                         "网页会自动载入。等页面加载完成，点「截取整页」即可预览长图。")
+                    step("square.and.arrow.up", tr("在浏览器中分享"),
+                         tr("打开要截图的网页，点「分享」，在应用列表里选择 ScrollSee。找不到时，滑到列表末尾点「更多」。"))
+                    step("paperplane", tr("发送网页链接"),
+                         tr("确认网址后，点「发送到 ScrollSee」，再点「完成」。"))
+                    step("camera.viewfinder", tr("打开 ScrollSee"),
+                         tr("网页会自动载入。等页面加载完成，点「截取整页」即可预览长图。"))
                 }
                 .padding(22)
             }
             .background(Color.page)
-            .navigationTitle("网页分享教程")
+            .navigationTitle(tr("网页分享教程"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button(tr("完成")) { dismiss() }
                 }
             }
         }

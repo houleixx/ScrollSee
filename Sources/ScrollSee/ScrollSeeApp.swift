@@ -42,9 +42,9 @@ enum AppAppearance: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .system: "跟随系统"
-        case .light: "浅色"
-        case .dark: "深色"
+        case .system: tr("跟随系统")
+        case .light: tr("浅色")
+        case .dark: tr("深色")
         }
     }
 
@@ -71,6 +71,8 @@ struct ScrollSee: App {
     @AppStorage("tutorialCompleted") private var completed = false
     @AppStorage("appAppearance") private var appearance: AppAppearance = .system
 
+    @AppStorage(AppLanguage.key, store: AppLanguage.defaults) private var language: AppLanguage = .system
+
     #if DEBUG
     init() {
         if ProcessInfo.processInfo.arguments.contains("-resetTutorialForUITests") {
@@ -91,6 +93,7 @@ struct ScrollSee: App {
                     Tutorial { completed = true }
                 }
             }
+            .environment(\.locale, Locale(identifier: language.resolved.rawValue))
             .preferredColorScheme(appearance.colorScheme)
         }
     }

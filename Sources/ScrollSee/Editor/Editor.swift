@@ -144,7 +144,7 @@ struct Editor: View {
             try item.write()
             return true
         } catch {
-            message = "无法保存编辑记录，请检查剩余空间后重试。"
+            message = tr("无法保存编辑记录，请检查剩余空间后重试。")
             return false
         }
     }
@@ -153,7 +153,7 @@ struct Editor: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if case .recording = item.state.kind, screenCaptured {
-                    Label("采集已完成。如仍在录屏，请点顶部红色标记结束。", systemImage: "record.circle")
+                    Label(tr("采集已完成。如仍在录屏，请点顶部红色标记结束。"), systemImage: "record.circle")
                         .font(.subheadline)
                         .padding(.horizontal, 16).padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
@@ -165,18 +165,18 @@ struct Editor: View {
                         Image(uiImage: thumbnail).resizable().scaledToFit()
                             .frame(maxWidth: 120, maxHeight: 150)
                             .accessibilityHidden(true)
-                        ProgressView("正在载入长图…").padding(.top, 12)
+                        ProgressView(tr("正在载入长图…")).padding(.top, 12)
                     } else {
-                        ProgressView("正在拼接画面…")
+                        ProgressView(tr("正在拼接画面…"))
                     }
                     Spacer()
                 } else if let failed {
                     ContentUnavailableView {
-                        Label("无法完成拼接", systemImage: "rectangle.on.rectangle.slash")
+                        Label(tr("无法完成拼接"), systemImage: "rectangle.on.rectangle.slash")
                     } description: {
                         Text(failed)
                     } actions: {
-                        Button("重试") { Task { await render() } }
+                        Button(tr("重试")) { Task { await render() } }
                             .buttonStyle(.borderedProminent)
                             .tint(Color.primaryFill)
                             .foregroundStyle(Color.primaryInk)
@@ -199,7 +199,7 @@ struct Editor: View {
                                 if working {
                                     HStack(spacing: 10) {
                                         ProgressView()
-                                        Text("正在更新预览…").font(.subheadline.weight(.medium))
+                                        Text(tr("正在更新预览…")).font(.subheadline.weight(.medium))
                                     }
                                     .padding(.horizontal, 18).padding(.vertical, 12)
                                     .background(.regularMaterial, in: Capsule())
@@ -209,10 +209,10 @@ struct Editor: View {
                             .padding(.horizontal, 14).padding(.top, 8)
                             .background(Color.page)
                         if let strip, strip.duplicates > 0 {
-                            Text("已移除 \(strip.duplicates) 张重复截图。").font(.caption).foregroundStyle(Color.detailInk)
+                            Text(String(format: tr("已移除 %lld 张重复截图。"), strip.duplicates)).font(.caption).foregroundStyle(Color.detailInk)
                         }
                         if strip != nil, skipped > 0, manualCuts == nil {
-                            Text("有 \(skipped) 处未识别重叠，可点「接缝」手动调整。")
+                            Text(String(format: tr("有 %lld 处未识别重叠，可点「接缝」手动调整。"), skipped))
                                 .font(.caption).foregroundStyle(Color.detailInk)
                         } else if !showingDecoration, !reviewRows.isEmpty, tool == nil || tool == .clean {
                             Button {
@@ -222,8 +222,8 @@ struct Editor: View {
                                 }
                                 reviewIndex = (reviewIndex + 1) % reviewRows.count
                             } label: {
-                                Label("部分内容可能缺失，请检查长图", systemImage: "exclamationmark.triangle")
-                                Text(reviewRows.count > 1 ? "定位 \(reviewIndex + 1)/\(reviewRows.count)" : "定位")
+                                Label(tr("部分内容可能缺失，请检查长图"), systemImage: "exclamationmark.triangle")
+                                Text(reviewRows.count > 1 ? String(format: tr("定位 %lld/%lld"), reviewIndex + 1, reviewRows.count) : tr("定位"))
                                     .bold()
                             }
                             .font(.caption).padding(.vertical, 8)
@@ -237,10 +237,10 @@ struct Editor: View {
                 }
             }
             .background(Color.screen)
-            .navigationTitle("长图预览").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("长图预览")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { if persist() { dismiss() } }
+                    Button(tr("关闭")) { if persist() { dismiss() } }
                         .tint(Color.dismissInk)
                         .disabled(saving)
                 }
@@ -248,20 +248,20 @@ struct Editor: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         HStack(spacing: 0) {
                             if zoom > 1 && tool != .crop {
-                                previewAction("适宽", symbol: "arrow.left.and.right") { zoom = 1 }
+                                previewAction(tr("适宽"), symbol: "arrow.left.and.right") { zoom = 1 }
                             }
-                            previewAction("复制", symbol: copied ? "checkmark.circle.fill" : "doc.on.doc") {
+                            previewAction(tr("复制"), symbol: copied ? "checkmark.circle.fill" : "doc.on.doc") {
                                 guard let data = export(result).pngData() else {
-                                    message = "图片编码失败"
+                                    message = tr("图片编码失败")
                                     return
                                 }
                                 UIPasteboard.general.setData(data, forPasteboardType: "public.png")
                                 copyCount += 1
                                 copied = true
-                                UIAccessibility.post(notification: .announcement, argument: "已复制图片")
+                                UIAccessibility.post(notification: .announcement, argument: tr("已复制图片"))
                             }
                             .disabled(working)
-                            previewAction("分享", symbol: "square.and.arrow.up") { prepareShare(result) }
+                            previewAction(tr("分享"), symbol: "square.and.arrow.up") { prepareShare(result) }
                                 .disabled(working)
                         }
                         .buttonStyle(.plain)
@@ -286,15 +286,15 @@ struct Editor: View {
             reminderShown = true
             showReminder = true
         }
-        .alert("开启截图完成通知？", isPresented: $showReminder) {
-            Button("暂不开启", role: .cancel) {}
-            Button("去开启") {
+        .alert(tr("开启截图完成通知？"), isPresented: $showReminder) {
+            Button(tr("暂不开启"), role: .cancel) {}
+            Button(tr("去开启")) {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                     openURL(url)
                 }
             }
         } message: {
-            Text("下次滚动截图完成后，轻点通知就能查看长图。")
+            Text(tr("下次滚动截图完成后，轻点通知就能查看长图。"))
         }
         .task(id: PreviewKey(image: result, edits: edits)) {
             // Coalesce rapid slider and text updates before regenerating the preview.
@@ -338,7 +338,7 @@ struct Editor: View {
         .alert(
             message ?? "", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })
         ) {
-            Button("好") {}
+            Button(tr("好")) {}
         }
     }
 
@@ -424,13 +424,13 @@ struct Editor: View {
                                             .allowsHitTesting(false)
                                         Button {
                                             message = row == Int(image.size.height) - 1
-                                                ? "请确认长图末尾是否完整。" : "请检查标记附近是否有漏行或重复内容。"
+                                                ? tr("请确认长图末尾是否完整。") : tr("请检查标记附近是否有漏行或重复内容。")
                                         } label: {
                                             Image(systemName: "exclamationmark.circle.fill")
                                                 .symbolRenderingMode(.palette).foregroundStyle(.white, .orange)
                                                 .font(.title2).frame(width: 44, height: 44)
                                         }
-                                        .accessibilityLabel("检查此处内容").id(row)
+                                        .accessibilityLabel(tr("检查此处内容")).id(row)
                                     }
                                 }
                             }
@@ -483,7 +483,7 @@ struct Editor: View {
                 Button {
                     Task { await save(image) }
                 } label: {
-                    toolLabel("保存", symbol: "square.and.arrow.down")
+                    toolLabel(tr("保存"), symbol: "square.and.arrow.down")
                         .frame(width: 54)
                         .foregroundStyle(.white)
                         .background(Color.saveFill,
@@ -526,21 +526,21 @@ struct Editor: View {
         case .clean:
             VStack(spacing: 4) {
                 if let strip, !strip.vertical || skipped == strip.images.count - 1 {
-                    Toggle("底部指示条", isOn: $cleanup.homeIndicator)
-                    Text("适用于纯色或渐变平缓的背景。").font(.caption).foregroundStyle(Color.detailInk)
+                    Toggle(tr("底部指示条"), isOn: $cleanup.homeIndicator)
+                    Text(tr("适用于纯色或渐变平缓的背景。")).font(.caption).foregroundStyle(Color.detailInk)
                 } else {
                     HStack(spacing: 4) {
-                        cleanupSwitch("底部指示条", $cleanup.homeIndicator)
-                        cleanupSwitch("滚动条", $cleanup.bar)
+                        cleanupSwitch(tr("底部指示条"), $cleanup.homeIndicator)
+                        cleanupSwitch(tr("滚动条"), $cleanup.bar)
                     }
-                    Text("优先用相邻画面补全，纯色边缘可自动修复。").font(.caption).foregroundStyle(Color.detailInk)
+                    Text(tr("优先用相邻画面补全，纯色边缘可自动修复。")).font(.caption).foregroundStyle(Color.detailInk)
                 }
             }
         case .crop:
             HStack {
-                Text("拖动剪刀裁剪上下边缘").font(.caption)
+                Text(tr("拖动剪刀裁剪上下边缘")).font(.caption)
                 Spacer()
-                Button("重置裁剪") {
+                Button(tr("重置裁剪")) {
                     top = 0
                     bottom = 0
                 }.font(.subheadline).frame(minHeight: 44)
@@ -551,10 +551,10 @@ struct Editor: View {
             WatermarkOptions(watermark: $watermark)
         case .hide, .outline:
             HStack {
-                Text("拖动框选，再点「\(tool.rawValue)」恢复滚动").font(.caption)
+                Text(String(format: tr("拖动框选，再点「%@」恢复滚动"), tr(tool.rawValue))).font(.caption)
                 Spacer()
-                Button("撤销") { if let m = marks.popLast() { redo.append(m) } }.disabled(marks.isEmpty)
-                Button("重做") { if let m = redo.popLast() { marks.append(m) } }.disabled(redo.isEmpty)
+                Button(tr("撤销")) { if let m = marks.popLast() { redo.append(m) } }.disabled(marks.isEmpty)
+                Button(tr("重做")) { if let m = redo.popLast() { marks.append(m) } }.disabled(redo.isEmpty)
             }.frame(minHeight: 44)
         }
     }
@@ -582,7 +582,7 @@ struct Editor: View {
             if Task.isCancelled { return }
             if let loaded {
                 cleanup = loaded.base.cleanup
-                message = "更新失败，已保留之前的预览。\n" + error.localizedDescription
+                message = tr("更新失败，已保留之前的预览。\n") + error.localizedDescription
             } else {
                 failed = error.localizedDescription
             }
@@ -678,7 +678,7 @@ struct Editor: View {
     private func prepareShare(_ image: UIImage) {
         guard share == nil, shareCleanupURL == nil else { return }
         guard let data = export(image).pngData() else {
-            message = "图片编码失败"
+            message = tr("图片编码失败")
             return
         }
         let url = FileManager.default.temporaryDirectory
@@ -688,7 +688,7 @@ struct Editor: View {
             shareCleanupURL = url
             share = ShareFile(url: url)
         } catch {
-            message = "无法生成分享文件，请检查剩余空间。"
+            message = tr("无法生成分享文件，请检查剩余空间。")
         }
     }
 
@@ -698,12 +698,12 @@ struct Editor: View {
         defer { saving = false }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            message = "请在设置中允许添加照片"
+            message = tr("请在设置中允许添加照片")
             return
         }
         let exported = edits
         guard let data = export(image).pngData() else {
-            message = "图片编码失败"
+            message = tr("图片编码失败")
             return
         }
         do {
@@ -711,7 +711,7 @@ struct Editor: View {
                 PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
             }
             item.state.saved = exported
-            if persist() { message = "已保存到相册" }
+            if persist() { message = tr("已保存到相册") }
         } catch { message = error.localizedDescription }
     }
 }
@@ -743,13 +743,13 @@ private struct EditorToolRow: View {
         return Button {
             select(item)
         } label: {
-            toolLabel(item.rawValue, symbol: item.symbol, minWidth: minWidth)
+            toolLabel(tr(item.rawValue), symbol: item.symbol, minWidth: minWidth)
                 .foregroundStyle(selected ? Color.flatAction : Color.toolInk.opacity(colorScheme == .dark ? 1 : 0.76))
                 .background((colorScheme == .dark ? Color.saveFill.opacity(0.45) : Color.actionFill).opacity(selected ? 1 : 0),
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(selected ? "收起选项，恢复滚动" : "展开选项")
+        .accessibilityHint(selected ? tr("收起选项，恢复滚动") : tr("展开选项"))
         .accessibilityIdentifier(item == .frame ? "frameTool" : item == .watermark ? "watermarkTool" : item.rawValue)
     }
 }
@@ -776,13 +776,9 @@ private struct FrameOptions: View {
         VStack(spacing: 5) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
-                    frameOption(nil, heading: "背景")
-                    frameOption(.white)
-                    frameOption(.black)
-                    frameOption(.mint)
-                    frameOption(.graphitePhone, heading: "外壳")
+                    frameGroup(tr("背景"), styles: [nil, .white, .black, .mint])
+                    frameGroup(tr("外壳"), styles: [.graphitePhone, .silverPhone])
                         .overlay(alignment: .leading) { Divider().padding(.vertical, 6) }
-                    frameOption(.silverPhone)
                 }
                 .padding(.vertical, 2)
             }
@@ -790,14 +786,14 @@ private struct FrameOptions: View {
             .fixedSize(horizontal: false, vertical: true)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             if decoration != nil {
-                frameSegments("边框", selection: Binding(
+                frameSegments(tr("边框"), selection: Binding(
                     get: { decoration?.thickness ?? .regular },
                     set: { decoration?.thickness = $0 }
                 ), values: FrameDecoration.Thickness.allCases, title: { $0.title })
                 .accessibilityIdentifier("frameThickness")
             }
             if decoration?.style.isPhone == true {
-                frameSegments("屏幕", selection: Binding(
+                frameSegments(tr("屏幕"), selection: Binding(
                     get: { decoration?.screenStyle ?? .full },
                     set: { decoration?.screen = $0 == .full ? nil : $0 }
                 ), values: FrameDecoration.Screen.allCases, title: { $0.title })
@@ -856,16 +852,21 @@ private struct FrameOptions: View {
         .accessibilityHidden(true)
     }
 
-    private func frameOption(_ style: FrameDecoration.Style?, heading: String? = nil) -> some View {
-        VStack(spacing: 3) {
-            Text(heading ?? " ")
+    private func frameGroup(_ title: String, styles: [FrameDecoration.Style?]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.detailInk)
                 .accessibilityAddTraits(.isHeader)
-                .accessibilityHidden(heading == nil)
-            frameButton(style)
+                .fixedSize()
+                .padding(.leading, 8)
+            HStack(spacing: 0) {
+                ForEach(styles, id: \.self) { style in
+                    frameButton(style)
+                        .containerRelativeFrame(.horizontal) { width, _ in max(48, width / 6) }
+                }
+            }
         }
-        .containerRelativeFrame(.horizontal) { width, _ in max(48, width / 6) }
     }
 
     private func frameButton(_ style: FrameDecoration.Style?) -> some View {
@@ -900,7 +901,7 @@ private struct FrameOptions: View {
                 .frame(width: 40, height: 40)
                 .overlay(tile.strokeBorder(selected ? Color.flatAction : Color.secondary.opacity(0.45),
                                            lineWidth: selected ? 2 : 1))
-                Text(style?.title ?? "无").font(.caption.weight(selected ? .semibold : .regular)).fixedSize()
+                Text(style?.title ?? tr("无")).font(.caption.weight(selected ? .semibold : .regular)).fixedSize()
             }
             .foregroundStyle(selected ? Color.flatAction : Color.toolInk)
             .frame(minWidth: 44)
@@ -922,7 +923,7 @@ private struct WatermarkOptions: View {
             Image(systemName: "textformat")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("输入水印文字", text: Binding(
+            TextField(tr("输入水印文字"), text: Binding(
                 get: { watermark?.text ?? "" },
                 set: { watermark?.text = String($0.prefix(80)) }
             ))
@@ -930,7 +931,7 @@ private struct WatermarkOptions: View {
             .focused($editingWatermark)
             .submitLabel(.done)
             .autocorrectionDisabled()
-            .accessibilityLabel("水印文字")
+            .accessibilityLabel(tr("水印文字"))
             .accessibilityIdentifier("watermarkText")
             if editingWatermark, watermark?.text.isEmpty == false {
                 Button {
@@ -942,7 +943,7 @@ private struct WatermarkOptions: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清空水印文字")
+                .accessibilityLabel(tr("清空水印文字"))
             }
         }
         .padding(.leading, 12)
@@ -981,7 +982,7 @@ private struct WatermarkOptions: View {
             inkButton(.white)
             inkButton(.black)
             inkButton(.mint)
-            ColorPicker("自定义水印颜色", selection: Binding<CGColor>(
+            ColorPicker(tr("自定义水印颜色"), selection: Binding<CGColor>(
                 get: { (watermark?.textColor ?? Watermark.Ink.teal.color).cgColor },
                 set: { if let rgb = Watermark.RGB($0) { watermark?.customColor = rgb } }
             ), supportsOpacity: false)
@@ -993,7 +994,7 @@ private struct WatermarkOptions: View {
     }
 
     private var watermarkPosition: some View {
-        Picker("位置", selection: Binding(
+        Picker(tr("位置"), selection: Binding(
             get: { watermark?.position ?? .bottomRight },
             set: { watermark?.position = $0 }
         )) {
@@ -1008,19 +1009,19 @@ private struct WatermarkOptions: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("添加水印")
+                Text(tr("添加水印"))
                     .font(.subheadline.weight(.semibold))
                     .onTapGesture { watermark = watermark == nil ? Watermark() : nil }
                     .accessibilityHidden(true)
                 Spacer()
-                Toggle("添加水印", isOn: Binding(
+                Toggle(tr("添加水印"), isOn: Binding(
                     get: { watermark != nil },
                     set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
                 ))
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .fixedSize()
-                .accessibilityLabel("添加水印")
+                .accessibilityLabel(tr("添加水印"))
                 .accessibilityIdentifier("watermarkEnabled")
             }
             if watermark != nil {
@@ -1030,7 +1031,7 @@ private struct WatermarkOptions: View {
                         Text("\(watermark?.text.count ?? 0) / 80")
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         Spacer()
-                        Button("完成") { editingWatermark = false }
+                        Button(tr("完成")) { editingWatermark = false }
                             .font(.subheadline.weight(.semibold))
                             .frame(minWidth: 44, minHeight: 44)
                             .accessibilityIdentifier("finishWatermark")
@@ -1048,18 +1049,18 @@ private struct WatermarkOptions: View {
                         }
                     }
                     HStack {
-                        Text("大小").font(.caption)
+                        Text(tr("大小")).font(.caption)
                         Slider(value: Binding(
                             get: { watermark?.size ?? 0.04 },
                             set: { watermark?.size = $0 }
                         ), in: 0.02...0.10, step: 0.005)
-                        .accessibilityLabel("水印大小")
-                        Text("透明度").font(.caption)
+                        .accessibilityLabel(tr("水印大小"))
+                        Text(tr("透明度")).font(.caption)
                         Slider(value: Binding(
                             get: { watermark?.opacity ?? 0.65 },
                             set: { watermark?.opacity = $0 }
                         ), in: 0.15...1, step: 0.05)
-                        .accessibilityLabel("水印透明度")
+                        .accessibilityLabel(tr("水印透明度"))
                     }
                 }
             }
