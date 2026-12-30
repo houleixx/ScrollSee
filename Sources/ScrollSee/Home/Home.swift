@@ -56,7 +56,7 @@ struct Home: View {
                                 row("photo.stack", "拼接截图", "上下去重或左右拼接，最多 12 张")
                             }
                             PhotosPicker(selection: $video, matching: .videos) {
-                                row("play.rectangle", "导入录屏", "选择 60 秒以内的竖屏视频")
+                                row("play.rectangle", "录屏转长图", "从相册选择录屏，自动拼接成长截图")
                             }
                         }.buttonStyle(HomePressStyle())
                         if !recent.isEmpty {
