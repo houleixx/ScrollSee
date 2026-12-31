@@ -1,0 +1,129 @@
+import Foundation
+import ImageIO
+import Testing
+@testable import ScrollSeeCore
+
+// Unique row IDs in the left margin, with independently repeating rows in the body.
+private func page(_ offset: Int, period: Int = 10000, margin: Bool = true,
+                  clock: Bool = false, message: Bool = false, bars: Int = 0) throws -> Data {
+    var pixels = [UInt32]()
+    for y in 0..<800 {
+        for x in 0..<400 {
+            let row = (y + offset) % (x < 60 && margin ? 10000 : period)
+            var v = (row * 9311 + x * 33 + row * x * 47 + row * row * 19) % 65521 % 251
+            if period == 1 && x >= 60 { v = 255 }
+            if y < bars || y >= 800 - bars { v = x % 251 }
+            if y < 56 && bars == 0 {
+                v = 255
+                if (15..<30).contains(y), (40..<92).contains(x) || (288..<365).contains(x) { v = 0 }
+                if clock && (15..<30).contains(y) && (75..<80).contains(x) { v = 255 }
+            }
+            if clock && bars > 0 && (15..<30).contains(y) && (75..<80).contains(x) { v = 255 }
+            if message && y > 740 && x < 100 { v = 0 }
+            pixels.append(UInt32(v) * 0x010101)
+        }
+    }
+    let bytes = NSMutableData()
+    let dest = try #require(CGImageDestinationCreateWithData(bytes, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(dest, try Stitcher.image(pixels, width: 400), nil)
+    try #require(CGImageDestinationFinalize(dest))
+    return bytes as Data
+}
+
+@Test(arguments: [1, 40, 100, 10000])
+func recoverUsingMargin(period: Int) throws {
+    let inputs = try [0, 280].map { try page($0, period: period) }
+    let strip = try PhotoStrip(inputs, direction: .vertical, cleanup: Cleanup())
+    #expect(strip.unmatched == 0)
+    let result = try Frame(strip.image())
+    try #require(result.height == 1080)
+    let last = try Frame(strip.images[1])
+    #expect(result.gray(35, 910) == last.gray(35, 630))
+}
+
+@Test func ambiguousPeriodPreservesBothImages() throws {
+    let inputs = try [0, 280].map { try page($0, period: 100, margin: false) }
+    let strip = try PhotoStrip(inputs, direction: .vertical, cleanup: Cleanup())
+    #expect(strip.unmatched == 1)
+    #expect(try strip.image().height == 1600)
+}
+
+@Test(arguments: [480, 560, 600])
+func shortPhotoOverlap(shift: Int) throws {
+    let inputs = try [0, shift].map { try page($0) }
+    let strip = try PhotoStrip(inputs, direction: .vertical, cleanup: Cleanup())
+    #expect(try strip.image().height == 800 + shift)
+}
+
+@Test func tallFixedBars() throws {
+    let inputs = try [0, 280].map { try page($0, bars: 165) }
+    let strip = try PhotoStrip(inputs, direction: .vertical, cleanup: Cleanup())
+    #expect(try strip.image().height == 1080)
+}
+
+@Test func preserveNewMessage() throws {
+    let inputs = try [page(0), page(0, clock: true), page(0, clock: true, message: true)]
+    let strip = try PhotoStrip(inputs, direction: .vertical, cleanup: Cleanup())
+    #expect(strip.duplicates == 1)
+    #expect(strip.unmatched == 1)
+    #expect(try strip.image().height == 1600)
+}
+
+@Test func bridgeSmallBufferedStep() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for (index, offset) in [0, 200, 300, 740].enumerated() {
+        try page(offset).write(to: folder.appendingPathComponent("\(index).png"))
+    }
+    let result = try await Source.recording(folder).renderForReview(Cleanup())
+    #expect(result.image.height == 1540)
+    #expect(result.skipped == 0)
+}
+
+@Test func legacyCutsKeepClockVariants() async throws {
+    let inputs = try [page(0), page(0, clock: true)]
+    let strip = try await PhotoStrip.prepare(inputs, direction: .vertical, cleanup: Cleanup(), cutCount: 2)
+    #expect(strip.images.count == 2)
+    #expect(try strip.image([0..<500, 500..<800]).height == 800)
+}
+
+@Test func locateUnresolvedSeam() throws {
+    let inputs = try [page(0), page(200), page(200, message: true)]
+    let strip = try PhotoStrip(inputs, direction: .vertical, cleanup: Cleanup())
+    #expect(!strip.needsReview(at: 0, cuts: strip.automatic))
+    #expect(strip.needsReview(at: 1, cuts: strip.automatic))
+    var cuts = strip.automatic
+    cuts[2] = 120..<800
+    #expect(!strip.needsReview(at: 1, cuts: cuts))
+}
+
+@Test func ignoreSmallReverseStep() throws {
+    let strip = try PhotoStrip([page(0), page(200), page(175), page(170)], direction: .horizontal, cleanup: Cleanup())
+    var stitch = Stitcher()
+    for image in strip.images { try stitch.append(Frame(image)) }
+    #expect(stitch.reviewRows.isEmpty)
+    #expect(try stitch.image().height == 1000)
+}
+
+@Test func cutAvoidsChangedRows() throws {
+    let strip = try PhotoStrip([page(0), page(200)], direction: .horizontal, cleanup: Cleanup())
+    let old = try Frame(strip.images[0])
+    var next = try Frame(strip.images[1])
+    for y in 294...306 {
+        for x in 100..<200 { next.pixels[y * next.width + x] = 0 }
+    }
+    let match = try #require(Stitcher.offset(old, next, old.signature, next.signature))
+    #expect(match.dy == 200)
+    let seam = try #require(match.seam(old, next))
+    #expect(!(494...507).contains(seam))
+    let later = try #require(match.seam(old, next, after: 520))
+    #expect(later > 520)
+}
+
+@Test func cornerChangeWithoutStatusIsKept() throws {
+    let strip = try PhotoStrip([page(0, bars: 80), page(0, clock: true, bars: 80)],
+                               direction: .vertical, cleanup: Cleanup())
+    #expect(strip.duplicates == 0)
+    #expect(strip.images.count == 2)
+}

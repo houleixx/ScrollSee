@@ -67,7 +67,12 @@ struct FrameDecoration: Codable, Equatable, Sendable {
     // Match an iPhone clock/recording capsule and the right-hand status
     // cluster on the same baseline. Never trim a fixed height from a page.
     func capturedStatusHeight(in image: CGImage) -> Int {
-        guard screenStyle != .full, image.width >= 200, image.height > image.width,
+        guard screenStyle != .full, image.height > image.width else { return 0 }
+        return Self.statusHeight(in: image)
+    }
+
+    static func statusHeight(in image: CGImage) -> Int {
+        guard image.width >= 200,
               let strip = image.cropping(to: CGRect(x: 0, y: 0, width: image.width,
                                                     height: image.width * 54 / 390)),
               let sample = try? Frame(strip, targetWidth: 390, targetHeight: 54) else { return 0 }

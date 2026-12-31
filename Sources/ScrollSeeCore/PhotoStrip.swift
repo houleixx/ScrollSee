@@ -13,10 +13,21 @@ struct PhotoStrip: Sendable {
     let duplicates: Int
     var vertical: Bool { direction == .vertical }
 
-    @concurrent static func prepare(_ data: [Data], direction: JoinDirection, cleanup: Cleanup)
+    func needsReview(at index: Int, cuts: [Range<Int>]) -> Bool {
+        vertical && unmatched > 0 && index + 1 < cuts.count &&
+            automatic[index].upperBound == images[index].height &&
+            cuts[index].upperBound == images[index].height && cuts[index + 1].lowerBound == 0
+    }
+
+    @concurrent static func prepare(_ data: [Data], direction: JoinDirection, cleanup: Cleanup, cutCount: Int? = nil)
         async throws -> Self
     {
-        try Self(data, direction: direction, cleanup: cleanup)
+        let strip = try Self(data, direction: direction, cleanup: cleanup)
+        // Projects edited before status-area deduplication retain their original indices.
+        if let cutCount, cutCount > strip.images.count {
+            return try Self(data, direction: direction, cleanup: cleanup, ignoreClock: false)
+        }
+        return strip
     }
 
     init(direction: JoinDirection, images: [CGImage], automatic: [Range<Int>], unmatched: Int, duplicates: Int) {
@@ -27,7 +38,7 @@ struct PhotoStrip: Sendable {
         self.duplicates = duplicates
     }
 
-    init(_ data: [Data], direction: JoinDirection, cleanup: Cleanup) throws {
+    init(_ data: [Data], direction: JoinDirection, cleanup: Cleanup, ignoreClock: Bool = true) throws {
         self.direction = direction
         let vertical = direction == .vertical
         var seen = Set<Data>()
@@ -81,6 +92,8 @@ struct PhotoStrip: Sendable {
             // Compare before cleanup so toggling a repair never invalidates manual seam indices.
             if vertical {
                 if frame.pixels == previousPixels { continue }
+                if ignoreClock, previous?.width == frame.width,
+                   frame.onlyClockChanged(from: previousPixels) { continue }
                 previousPixels = frame.pixels
             }
             if !vertical || previous == nil { frame.squareTopCorners() }
@@ -92,14 +105,15 @@ struct PhotoStrip: Sendable {
                 if cleanup.bar { frame.cleanScrollTrack() }
                 if let old = previous {
                     let i = ranges.count - 1
-                    if let dy = Stitcher.offset(
-                        previousSignature, signature, oldHeight: old.height, newHeight: length),
-                        dy + length > old.height, (old.height + dy) / 2 > ranges[i].lowerBound
+                    if let match = Stitcher.offset(
+                        old, frame, previousSignature, signature, photos: true),
+                        match.dy + length > old.height,
+                        let seam = match.seam(old, frame, after: ranges[i].lowerBound)
                     {
-                        let seam = (old.height + dy) / 2
+                        let dy = match.dy
                         ranges[i] = ranges[i].lowerBound..<seam
                         start = seam - dy
-                        Stitcher.repair(old, frame, masks: previousMasks, newMasks: masks, dy: dy) {
+                        Stitcher.repair(old, frame, masks: previousMasks, newMasks: masks, dy: dy, seam: seam) {
                             first, index, pixel in
                             if first { previous?.pixels[index] = pixel } else { frame.pixels[index] = pixel }
                         }
@@ -164,5 +178,26 @@ struct PhotoStrip: Sendable {
         }
         guard let result = ctx.makeImage() else { throw StitchError.unreadable }
         return result
+    }
+}
+
+private extension Frame {
+    func onlyClockChanged(from previous: [UInt32]) -> Bool {
+        guard previous.count == pixels.count, width >= 200, height >= width * 2,
+              height <= width * 5 / 2 else { return false }
+        // Verify both status bars before ignoring changes in the clock corner.
+        let end = width * (width * 54 / 390)
+        guard pixels[end...].elementsEqual(previous[end...]) else { return false }
+        func status(_ values: [UInt32]) -> Int {
+            guard let header = try? Stitcher.image(Array(values[..<end]), width: width) else { return 0 }
+            return FrameDecoration.statusHeight(in: header)
+        }
+        let limit = min(status(pixels), status(previous))
+        guard limit > 0 else { return false }
+        for i in 0..<end where pixels[i] != previous[i] {
+            let x = i % width, y = i / width
+            if x < width / 18 || x >= width * 3 / 10 || y < width / 50 || y >= limit { return false }
+        }
+        return true
     }
 }

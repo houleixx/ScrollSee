@@ -7,6 +7,7 @@
 "顶部剪刀" = "Top crop handle";
 "底部剪刀" = "Bottom crop handle";
 "接缝" = "Seams";
+"未确认重叠，已保留两张原图" = "Overlap uncertain. Both images were kept.";
 "消除" = "Clean";
 "裁剪" = "Crop";
 "遮挡" = "Hide";

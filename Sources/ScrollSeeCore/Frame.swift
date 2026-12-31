@@ -38,7 +38,14 @@ struct Frame {
     // Sample central columns only, leaving room for floating controls on either side.
     // Precompute the columns and access each row once (the resulting signature is unchanged).
     var signature: [Int] {
-        let columns = (0..<16).map { width * (5 + $0) / 25 }
+        sampleRows((0..<16).map { width * (5 + $0) / 25 })
+    }
+
+    var wideSignature: [Int] {
+        sampleRows((0..<16).map { width * (2 * $0 + 1) / 32 })
+    }
+
+    private func sampleRows(_ columns: [Int]) -> [Int] {
         var rows = [Int]()
         rows.reserveCapacity(height * 16)
         for y in 0..<height {

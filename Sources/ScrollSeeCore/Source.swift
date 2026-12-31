@@ -26,7 +26,7 @@ enum Source: Sendable {
             total += 1
             let before = stitch.skipped
             let count = stitch.matches
-            try stitch.append(frame, minimumShift: frame.height / 7)
+            try stitch.append(frame, minimumShift: frame.height / 7, bridge: pending)
             if before == stitch.skipped {
                 pending = count == stitch.matches ? frame : nil
             }

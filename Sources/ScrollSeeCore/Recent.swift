@@ -290,7 +290,7 @@ extension Recent {
         let source = try await restore()
         let base: Base
         if case .photos(let inputs, let direction) = source {
-            let strip = try await PhotoStrip.prepare(inputs, direction: direction, cleanup: cleanup)
+            let strip = try await PhotoStrip.prepare(inputs, direction: direction, cleanup: cleanup, cutCount: cuts?.count)
             let image = try await strip.compose(cuts ?? strip.automatic)
             base = Base(image: image, strip: strip, skipped: strip.unmatched, reviewRows: [],
                         cleanup: cleanup, cuts: cuts)
@@ -317,7 +317,7 @@ extension Recent {
     private static var cacheRoot: URL { URL.cachesDirectory.appending(path: "ScrollSeeBases") }
     var diskFolder: URL { Self.cacheRoot.appending(path: id.lastPathComponent) }
 
-    private static let baseVersion = 3
+    private static let baseVersion = 4
 
     private struct Index: Codable {
         let version: Int

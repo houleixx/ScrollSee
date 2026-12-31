@@ -14,6 +14,7 @@ struct JoinEditor: View {
         self.strip = strip
         original = cuts
         _cuts = State(initialValue: cuts)
+        _index = State(initialValue: cuts.indices.first { strip.needsReview(at: $0, cuts: cuts) } ?? 0)
         self.hasEdits = hasEdits
         self.apply = apply
     }
@@ -33,6 +34,10 @@ struct JoinEditor: View {
                     Spacer()
                     Button(tr("下一处")) { index += 1 }.disabled(index + 2 == cuts.count)
                 }.padding(.horizontal)
+                if strip.needsReview(at: index, cuts: cuts) {
+                    Label(tr("未确认重叠，已保留两张原图"), systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(Color.detailInk)
+                }
                 GeometryReader { proxy in
                     let vertical = strip.vertical
                     let layout =
