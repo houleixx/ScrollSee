@@ -232,13 +232,10 @@ struct Home: View {
 
     private var homeHeader: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                homeTitle.fixedSize()
-                Spacer(minLength: 0)
-                headerActions
-            }
+            headerRow(.largeTitle)
+            headerRow(.title2)
             VStack(alignment: .leading, spacing: 12) {
-                homeTitle
+                homeTitle(.largeTitle)
                 ViewThatFits(in: .horizontal) {
                     headerActions
                     VStack(alignment: .trailing, spacing: 8) {
@@ -252,11 +249,24 @@ struct Home: View {
         }
     }
 
-    private var homeTitle: some View {
-        Text("ScrollSee")
-            .font(.system(.largeTitle, design: .rounded, weight: .bold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
+    private func headerRow(_ style: Font.TextStyle) -> some View {
+        HStack(spacing: 8) {
+            homeTitle(style).fixedSize()
+            Spacer(minLength: 0)
+            headerActions
+        }
+    }
+
+    private func homeTitle(_ style: Font.TextStyle) -> some View {
+        HStack(spacing: 8) {
+            Image(decorative: "HomeLogo")
+                .resizable()
+                .frame(width: 32, height: 32)
+            Text("ScrollSee")
+                .font(.system(style, design: .rounded, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
     }
 
     private var headerActions: some View {
