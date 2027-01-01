@@ -75,3 +75,36 @@ func reopenEditedImport(direction: JoinDirection) async throws {
     #expect(!FileManager.default.fileExists(atPath: frame.path))
     #expect(try Data(contentsOf: original) == Data([7]))
 }
+
+@Test func exportOriginalRecordingAndMovie() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let recording = root.appendingPathComponent("123.ready")
+    try FileManager.default.createDirectory(at: recording, withIntermediateDirectories: true)
+    let first = Data([1, 2, 3, 4]), second = Data([5, 6, 7])
+    try first.write(to: recording.appendingPathComponent("0000.png"))
+    try second.write(to: recording.appendingPathComponent("0001.png"))
+    try Data([0]).write(to: recording.appendingPathComponent(".opened"))
+    let item = try Recent.read(recording)
+    try item.write()
+    let zip = try await item.exportOriginals(to: root.appendingPathComponent("export"))
+    #expect(zip.pathExtension == "zip")
+    // Verify using the system ZIP decoder, including CRC and the raw byte content.
+    let extracted = root.appendingPathComponent("extracted")
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    process.arguments = ["-x", "-k", zip.path, extracted.path]
+    try process.run()
+    process.waitUntilExit()
+    try #require(process.terminationStatus == 0)
+    #expect(try Data(contentsOf: extracted.appendingPathComponent("0000.png")) == first)
+    #expect(try Data(contentsOf: extracted.appendingPathComponent("0001.png")) == second)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: extracted.path).sorted() == ["0000.png", "0001.png"])
+    let video = root.appendingPathComponent("input.mov")
+    try second.write(to: video)
+    let movie = try await Recent.store(.movie(video), in: root)
+    let exported = try await movie.exportOriginals(to: root.appendingPathComponent("exportMovie"))
+    #expect(exported.pathExtension == "mov")
+    #expect(try Data(contentsOf: exported) == second)
+    #expect(try Data(contentsOf: video) == second)
+}

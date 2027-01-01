@@ -20,6 +20,13 @@ struct Home: View {
     @State private var revealedRow: URL?
     @State private var deleting: Recent?
     @State private var loading = false
+    @State private var exporting = false
+    private struct OriginalShare: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
+    @State private var originalShare: OriginalShare?
+    @State private var originalShareFolder: URL?
     @State private var error: String?
     @State private var showNotificationButton = false
     @State private var recording = false
@@ -67,7 +74,7 @@ struct Home: View {
                     .buttonStyle(.borderless)
                     .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: recent.isEmpty ? 0 : 12, trailing: 20))
                     ForEach(recent) { item in
-                        RecentRow(item: item, revealed: $revealedRow) { open(item) } delete: { deleting = item }
+                        RecentRow(item: item, revealed: $revealedRow) { open(item) } delete: { deleting = item } export: { exportOriginals(item) }
                             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
                     }
                     VStack(spacing: 4) {
@@ -109,7 +116,7 @@ struct Home: View {
             .disabled(loading)
             .overlay {
                 if loading {
-                    ProgressView(tr("正在导入")).padding().background(
+                    ProgressView(tr(exporting ? "正在导出原始素材" : "正在导入")).padding().background(
                         .regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
@@ -160,7 +167,7 @@ struct Home: View {
             // A notification tap may reach the delegate just after activation.
             try? await Task.sleep(for: .milliseconds(250))
             while !Task.isCancelled {
-                if current == nil && !loading && !tutorial && !settings && !shareGuide && !showWeb && !chooseDirection {
+                if current == nil && !loading && originalShare == nil && !tutorial && !settings && !shareGuide && !showWeb && !chooseDirection {
                     refresh()
                 }
                 // The extension can finish after Home becomes active, even without notification permission.
@@ -172,6 +179,13 @@ struct Home: View {
         }
         .onChange(of: settings) {
             if !settings { refresh() }
+        }
+        .sheet(item: $originalShare, onDismiss: {
+            if let folder = originalShareFolder { try? FileManager.default.removeItem(at: folder) }
+            originalShareFolder = nil
+            refresh()
+        }) { item in
+            ShareSheet(file: item.url)
         }
         .sheet(isPresented: $shareGuide, onDismiss: refresh) {
             WebShareGuide()
@@ -386,6 +400,25 @@ struct Home: View {
         }
     }
 
+    private func exportOriginals(_ item: Recent) {
+        guard !loading, originalShare == nil, originalShareFolder == nil else { return }
+        revealedRow = nil
+        loading = true
+        exporting = true
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        Task {
+            defer { loading = false; exporting = false }
+            do {
+                let url = try await item.exportOriginals(to: folder)
+                originalShareFolder = folder
+                originalShare = OriginalShare(url: url)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
     private func clearNotices(for item: Recent) {
         guard case .recording = item.state.kind else { return }
         let id = item.id.deletingPathExtension().lastPathComponent + ".pending"
@@ -471,7 +504,7 @@ struct Home: View {
             folders = urls
             recent = urls.compactMap { try? Recent.read($0) }.sorted { $0.state.created > $1.state.created }
         }
-        guard !tutorial, !shareGuide, !showWeb, !loading, !chooseDirection, deleting == nil else { return }
+        guard !tutorial, !shareGuide, !showWeb, !loading, originalShare == nil, !chooseDirection, deleting == nil else { return }
         if let id = notifications.requestedCapture {
             let requested = recent.first { $0.id.deletingPathExtension().lastPathComponent + ".pending" == id }
             if let current {
@@ -507,6 +540,7 @@ private struct RecentRow: View {
     @Binding var revealed: URL?
     let open: () -> Void
     let delete: () -> Void
+    let export: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrollX: CGFloat = 0
@@ -644,6 +678,10 @@ private struct RecentRow: View {
             .padding(12).entrySurface().contentShape(Rectangle())
         }
         .buttonStyle(HomePressStyle())
+        .contextMenu {
+            Button(action: export) { Label(tr("导出原始素材"), systemImage: "square.and.arrow.up") }
+        }
+        .accessibilityAction(named: tr("导出原始素材"), export)
         .accessibilityIdentifier("recentCapture")
         .accessibilityAction(named: tr("删除"), confirmDeletion)
     }

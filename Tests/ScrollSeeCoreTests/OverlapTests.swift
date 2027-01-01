@@ -127,3 +127,47 @@ func shortPhotoOverlap(shift: Int) throws {
     #expect(strip.duplicates == 0)
     #expect(strip.images.count == 2)
 }
+
+@Test func stationaryDotDoesNotReplacePreviouslyRecoveredPixels() throws {
+    let rectangle = CGRect(x: 355, y: 390, width: 35, height: 60)
+    let strip = try PhotoStrip([page(0), page(30), page(60)], direction: .horizontal, cleanup: Cleanup())
+    // PhotoStrip horizontal joins normalize to a common height without changing
+    // the source pixels. Synthesize the same screen-attached mask in each view.
+    let originals = try strip.images.map { try Frame($0) }
+    var stitch = Stitcher(Cleanup(bar: false), fixedDot: rectangle)
+    for var frame in originals {
+        for y in 390..<450 {
+            for x in 355..<390 { frame.pixels[y * frame.width + x] = 0x00bebebe }
+        }
+        try stitch.append(frame)
+    }
+    let image = try Frame(stitch.image())
+    try #require(image.height == 860)
+    for y in 390..<510 {
+        for x in 355..<390 {
+            let source = y < 450 ? originals[2].gray(x, y - 60) : originals[0].gray(x, y)
+            #expect(image.gray(x, y) == source)
+        }
+    }
+}
+
+@Test func detectDimStationaryControl() throws {
+    let w = 200, h = 400, cx = 179, cy = 270
+    var frames = [Frame]()
+    for step in 0..<5 {
+        var pixels = [UInt32](repeating: 0x00f9f9f9, count: w * h)
+        for y in 0..<h {
+            pixels[y * w + 75] = UInt32((y + step * 31) % 180) * 0x010101
+        }
+        for y in (cy - 14)...(cy + 14) {
+            for x in (cx - 14)...(cx + 14) {
+                let d = (x - cx) * (x - cx) + (y - cy) * (y - cy)
+                if d <= 14 * 14 { pixels[y * w + x] = (d <= 7 * 7 ? 0x00ededed : 0x00e1e1e1) }
+            }
+        }
+        frames.append(try Frame(Stitcher.image(pixels, width: w)))
+    }
+    let mask = try #require(Frame.stationaryDot(in: frames, width: w, height: h))
+    #expect(mask.contains(CGPoint(x: cx, y: cy)))
+    #expect(mask.contains(CGPoint(x: cx, y: cy + 13)))
+}

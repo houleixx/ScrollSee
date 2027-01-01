@@ -20,6 +20,8 @@ struct Stitcher {
     private var signature = [Int]()
     private var masks = [CGRect]()
     private var canvas = [UInt32]()
+    // Document-coordinate pixels still covered by a confirmed stationary control.
+    private var coveredDot = Set<Int>()
     private(set) var matches = 0
     private(set) var skipped = 0
     private var consecutiveMisses = 0
@@ -194,6 +196,13 @@ struct Stitcher {
             if cleanup.bar { frame.cleanScrollTrack() }
             previous = frame
             canvas = frame.pixels
+            if cleanup.dot, let fixedDot {
+                for y in max(0, min(h, Int(fixedDot.minY)))..<max(0, min(h, Int(fixedDot.maxY))) {
+                    for x in max(0, Int(fixedDot.minX))..<min(w, Int(fixedDot.maxX)) {
+                        coveredDot.insert(y * w + x)
+                    }
+                }
+            }
             return
         }
         guard old.width == w else { throw StitchError.size }
@@ -245,10 +254,55 @@ struct Stitcher {
         // Ignore isolated misses bridged by a good overlap. Flag large jumps
         // after a miss, where little shared content remains to verify the join.
         if recovered && dy >= h / 2 { uncertainSeams.append(base + seam) }
+        // Recover the confirmed dot in document coordinates before replacing the
+        // tail. A third frame may expose pixels hidden in both earlier frames.
+        var retained = [Int: UInt32]()
+        if cleanup.dot, let fixedDot {
+            let lower = dy + h / 7, upper = min(old.height - old.height / 7, dy + h - h / 7)
+            if lower < upper {
+                for y in lower..<max(lower, min(upper, seam)) {
+                    for x in max(0, Int(fixedDot.minX))..<min(w, Int(fixedDot.maxX)) {
+                        let index = (base + y) * w + x
+                        if coveredDot.contains(index), !newMasks.contains(where: { $0.contains(CGPoint(x: x, y: y - dy)) }) {
+                            canvas[index] = frame.pixels[(y - dy) * w + x]
+                            coveredDot.remove(index)
+                        }
+                    }
+                }
+                let start = max(seam, lower, Int(fixedDot.minY) + dy)
+                let end = min(upper, Int(fixedDot.maxY) + dy)
+                for y in start..<max(start, end) {
+                    for x in max(0, Int(fixedDot.minX))..<min(w, Int(fixedDot.maxX)) {
+                        let index = (base + y) * w + x
+                        if !coveredDot.contains(index) { retained[index] = canvas[index] }
+                    }
+                }
+            }
+            // Only the previous viewport can still overlap future frames. Older
+            // unresolved pixels cannot be recovered by a later forward scroll.
+            coveredDot = coveredDot.filter { $0 < (base + seam) * w && $0 >= (base + dy) * w }
+        }
         canvas.removeLast((old.height - seam) * w)
         canvas.append(contentsOf: frame.pixels[((seam - dy) * w)...])
         Self.repair(old, frame, masks: masks, newMasks: newMasks, dy: dy, seam: seam) { first, index, pixel in
             canvas[(base + (first ? 0 : dy)) * w + index] = pixel
+        }
+        if cleanup.dot, let fixedDot {
+            let start = max(seam - dy, 0, Int(fixedDot.minY))
+            let end = min(h, Int(fixedDot.maxY))
+            if start < end {
+                for y in start..<end {
+                    for x in max(0, Int(fixedDot.minX))..<min(w, Int(fixedDot.maxX)) {
+                        let index = (base + dy + y) * w + x
+                        if let pixel = retained[index] { canvas[index] = pixel }
+                        else if y + dy < old.height - old.height / 7,
+                                !masks.contains(where: { $0.contains(CGPoint(x: x, y: y + dy)) }) {
+                            // The ordinary pair repair copied a visible source.
+                            continue
+                        } else { coveredDot.insert(index) }
+                    }
+                }
+            }
         }
         previous = frame
         signature = next

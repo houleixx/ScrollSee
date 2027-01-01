@@ -409,32 +409,47 @@ extension Frame {
             return (Int((cos(a) * Double(radius)).rounded()), Int((sin(a) * Double(radius)).rounded()))
         }
         var best = 0
+        var weakBest = 0
+        var weakCenter = (0, 0)
         var center = (0, 0)
-        for edge in (w * 8 / 100)...(w * 11 / 100) {
+        for edge in (w * 7 / 100)...(w * 13 / 100) {
             for x in [edge, w - edge - 1] {
                 for y in stride(from: radius, to: h - radius, by: 2) {
                     var score = 0
                     var votes = 0
+                    var weakVotes = 0, weakScore = 0
                     for frame in samples {
                         let c = frame.gray(x, y)
                         guard c >= 58 else { continue }
-                        var hits = 0
+                        let pixel = frame.pixels[y * w + x]
+                        let r = Int(pixel & 255), g = Int((pixel >> 8) & 255), b = Int((pixel >> 16) & 255)
+                        guard max(r, g, b) - min(r, g, b) <= 36 else { continue }
+                        var hits = 0, weakHits = 0
                         for (dx, dy) in ring {
                             let inner = frame.gray(x + dx / 3, y + dy / 3)
                             let outer = frame.gray(x + dx * 4 / 5, y + dy * 4 / 5)
                             if abs(inner - c) < 36 && inner - outer > 12 { hits += 1 }
+                            if abs(inner - c) < 20 && inner - outer >= 7 { weakHits += 1 }
                         }
                         if hits >= 10 { votes += 1; score += hits - 8 }
+                        if weakHits >= 13 { weakVotes += 1; weakScore += weakHits }
                     }
                     if votes >= max(3, samples.count / 2 + 1), score > best {
                         best = score
                         center = (x, y)
                     }
+                    // Dimmed AssistiveTouch has a weaker ring. Require almost
+                    // every sample and a more complete radial pattern for it.
+                    if weakVotes >= max(3, (samples.count * 3 + 3) / 4), weakScore > weakBest {
+                        weakBest = weakScore
+                        weakCenter = (x, y)
+                    }
                 }
             }
         }
-        guard best > 0 else { return nil }
-        let pad = width / 11
+        guard best > 0 || weakBest > 0 else { return nil }
+        if best == 0 { center = weakCenter }
+        let pad = width / 10
         return CGRect(x: center.0 * width / w - pad, y: center.1 * height / h - pad,
                       width: 2 * pad + 1, height: 2 * pad + 1)
     }

@@ -200,3 +200,6 @@
 "发送失败，请重试。" = "Couldn’t send the link. Try again.";
 "设置" = "Settings";
 "语言 Language" = "Language";
+
+"导出原始素材" = "Export Originals";
+"正在导出原始素材" = "Exporting originals…";
