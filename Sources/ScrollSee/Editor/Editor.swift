@@ -78,7 +78,7 @@ struct Editor: View {
     @State private var marks = [Mark]()
     @State private var decoration: FrameDecoration?
     @State private var watermark: Watermark?
-    @FocusState private var editingWatermark: Bool
+    @State private var watermarkTextFocused = false
     @State private var decoratedPreview: UIImage?
     @State private var redo = [Mark]()
     @State private var draft: CGRect?
@@ -212,9 +212,6 @@ struct Editor: View {
                             }
                             .padding(.horizontal, 14).padding(.top, 8)
                             .background(Color.page)
-                            .contentShape(Rectangle())
-                            .simultaneousGesture(TapGesture().onEnded { editingWatermark = false },
-                                                 including: editingWatermark ? .all : .subviews)
                         if let strip, strip.duplicates > 0 {
                             Text(String(format: tr("已移除 %lld 张重复截图。"), strip.duplicates)).font(.caption).foregroundStyle(Color.detailInk)
                         }
@@ -248,7 +245,7 @@ struct Editor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("关闭")) {
-                        editingWatermark = false
+                        watermarkTextFocused = false
                         if persist() { dismiss() }
                     }
                         .tint(Color.dismissInk)
@@ -372,7 +369,7 @@ struct Editor: View {
 
     private func previewAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button {
-            editingWatermark = false
+            watermarkTextFocused = false
             action()
         } label: {
             Image(systemName: symbol)
@@ -470,6 +467,8 @@ struct Editor: View {
                 }
                 .squarePreviewEdges()
                 .accessibilityIdentifier("longImagePreview")
+                .simultaneousGesture(TapGesture().onEnded { watermarkTextFocused = false },
+                                     including: watermarkTextFocused ? .all : .subviews)
                 .scrollDisabled(drawing)
                 .simultaneousGesture(
                     MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
@@ -488,6 +487,8 @@ struct Editor: View {
             }
             .squarePreviewEdges()
             .accessibilityIdentifier("longImagePreview")
+            .simultaneousGesture(TapGesture().onEnded { watermarkTextFocused = false },
+                                 including: watermarkTextFocused ? .all : .subviews)
             .simultaneousGesture(
                 MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
                     .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
@@ -514,7 +515,7 @@ struct Editor: View {
                 }
                 .frame(maxWidth: .infinity)
                 Button {
-                    editingWatermark = false
+                    watermarkTextFocused = false
                     Task { await save(image) }
                 } label: {
                     toolLabel(tr("保存"), symbol: "square.and.arrow.down")
@@ -534,7 +535,7 @@ struct Editor: View {
 
     private func toolRow(_ items: [Tool], minWidth: CGFloat) -> EditorToolRow {
         EditorToolRow(items: items, minWidth: minWidth, tool: tool) { item in
-            editingWatermark = false
+            watermarkTextFocused = false
             if item == .join {
                 joining = true
                 return
@@ -583,7 +584,7 @@ struct Editor: View {
         case .frame:
             FrameOptions(decoration: $decoration)
         case .watermark:
-            WatermarkOptions(watermark: $watermark, editingWatermark: $editingWatermark)
+            WatermarkOptions(watermark: $watermark, isTextEditing: $watermarkTextFocused)
         case .hide, .outline:
             HStack {
                 Text(String(format: tr("拖动框选，再点「%@」恢复滚动"), tr(tool.rawValue))).font(.caption)
@@ -950,13 +951,11 @@ private struct FrameOptions: View {
 private struct WatermarkOptions: View {
     @Binding var watermark: Watermark?
     @Environment(\.colorScheme) private var colorScheme
-    let editingWatermark: FocusState<Bool>.Binding
-    private var isEditing: Bool { editingWatermark.wrappedValue }
+    @Binding var isTextEditing: Bool
+    @FocusState private var editingWatermark: Bool
 
-    private func endEditing() {
-        guard isEditing else { return }
-        editingWatermark.wrappedValue = false
-    }
+    private var isEditing: Bool { editingWatermark }
+    private func endEditing() { editingWatermark = false }
 
     private var watermarkField: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -969,7 +968,7 @@ private struct WatermarkOptions: View {
                 set: { watermark?.text = String($0.prefix(80)) }
             ))
             .textFieldStyle(.plain)
-            .focused(editingWatermark)
+            .focused($editingWatermark)
             .submitLabel(.done)
             .onSubmit { endEditing() }
             .autocorrectionDisabled()
@@ -1061,8 +1060,6 @@ private struct WatermarkOptions: View {
                     }
                     .accessibilityHidden(true)
                 Spacer(minLength: 4)
-                    .contentShape(Rectangle())
-                    .onTapGesture { endEditing() }
                 if isEditing {
                     Text("\(watermark?.text.count ?? 0) / 80")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -1073,10 +1070,7 @@ private struct WatermarkOptions: View {
                 }
                 Toggle(tr("添加水印"), isOn: Binding(
                     get: { watermark != nil },
-                    set: {
-                        if !$0 { endEditing() }
-                        watermark = $0 ? (watermark ?? Watermark()) : nil
-                    }
+                    set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
                 ))
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -1116,6 +1110,15 @@ private struct WatermarkOptions: View {
                     }
                 }
             }
+        }
+        .onChange(of: editingWatermark) { _, focused in
+            isTextEditing = focused
+        }
+        .onChange(of: isTextEditing) { _, focused in
+            if !focused { endEditing() }
+        }
+        .onChange(of: watermark != nil) { _, enabled in
+            if !enabled { endEditing() }
         }
     }
 }
