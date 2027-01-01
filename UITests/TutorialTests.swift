@@ -495,7 +495,8 @@ extension TutorialTests {
         XCTAssertTrue(island.isSelected)
         let watermark = app.buttons["watermarkTool"]
         XCTAssertTrue(watermark.waitForExistence(timeout: 5))
-        XCTAssertTrue(watermark.images["signature"].exists, "水印工具应使用签名图标")
+        XCTAssertTrue(watermark.descendants(matching: .any)["watermarkGlyph"].exists, "水印工具应使用 D 款斜纹图标")
+        XCTAssertFalse(watermark.images["signature"].exists)
         let save = app.buttons["saveTool"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         for tool in [app.buttons["裁剪"], app.buttons["遮挡"], app.buttons["标注"], frames, watermark] {
@@ -534,7 +535,7 @@ extension TutorialTests {
         field.typeText("ScrollSee")
         let finish = app.buttons["finishWatermark"]
         XCTAssertTrue(finish.waitForExistence(timeout: 4))
-        for name in ["teal", "white", "black", "mint"] {
+        for name in ["teal", "white", "black", "mint", "red"] {
             XCTAssertTrue(app.buttons["watermarkColor-" + name].isHittable, "输入水印文字时应保留颜色选项")
         }
         XCTAssertTrue(app.descendants(matching: .any)["watermarkCustomColor"].firstMatch.isHittable)
@@ -556,11 +557,11 @@ extension TutorialTests {
 
         field.tap()
         XCTAssertTrue(finish.waitForExistence(timeout: 4))
-        let white = app.buttons["watermarkColor-white"]
-        XCTAssertTrue(white.isHittable)
-        white.tap()
+        let red = app.buttons["watermarkColor-red"]
+        XCTAssertTrue(red.isHittable)
+        red.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed)
-        XCTAssertTrue(white.isSelected)
+        XCTAssertTrue(red.isSelected)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: app.keyboards.firstMatch)], timeout: 5), .completed,
                        "结束输入后系统键盘应关闭")
         teal.tap()
@@ -596,5 +597,116 @@ extension TutorialTests {
         XCTAssertTrue(copyButton.isEnabled)
         app.buttons["关闭"].tap()
     }
+    @MainActor
+    func testEdgeSwipeClosesPresentedScreens() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-joinFixture", "-directionFixture",
+                               "-webCaptureFixture", "-appAppearance", "dark",
+                               "-notificationStatusForUITests", "authorized"]
+        launchInChinese(app)
+
+        func edgeSwipe(y: CGFloat = 0.38) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: y))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: y)))
+        }
+        func show(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 10), file: file, line: line)
+            for _ in 0..<10 {
+                if element.isHittable && element.frame.maxY < app.frame.maxY - 44 { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(element.isHittable, file: file, line: line)
+        }
+        func closed(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForNonExistence(timeout: 10),
+                          "边缘右滑后页面仍未关闭", file: file, line: line)
+        }
+
+        let direction = app.staticTexts["选择拼接方式"]
+        XCTAssertTrue(direction.waitForExistence(timeout: 10))
+        edgeSwipe(y: 0.5)
+        closed(direction)
+
+        app.buttons["settings"].tap()
+        let settings = app.navigationBars["设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        edgeSwipe()
+        closed(settings)
+
+        let tutorial = app.buttons["使用教程"]
+        show(tutorial)
+        tutorial.tap()
+        let tutorialPage = app.staticTexts["长按屏幕录制"]
+        XCTAssertTrue(tutorialPage.waitForExistence(timeout: 5))
+        app.buttons["下一步"].tap()
+        let secondPage = app.staticTexts["选择 ScrollSee"]
+        XCTAssertTrue(secondPage.waitForExistence(timeout: 5))
+        // A swipe inside the page should page backward rather than dismiss.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))
+        XCTAssertTrue(tutorialPage.waitForExistence(timeout: 5))
+        edgeSwipe()
+        closed(tutorialPage)
+        XCTAssertTrue(tutorial.waitForExistence(timeout: 5))
+
+        let web = app.buttons["webCapture"]
+        show(web)
+        web.tap()
+        let webBar = app.navigationBars["网页截图"]
+        XCTAssertTrue(webBar.waitForExistence(timeout: 5))
+        edgeSwipe()
+        closed(webBar)
+
+        let row = app.buttons["recentCapture"].firstMatch
+        show(row)
+        row.tap()
+        let editorBar = app.navigationBars["长图预览"]
+        XCTAssertTrue(editorBar.waitForExistence(timeout: 10))
+        let join = app.buttons["接缝"]
+        XCTAssertTrue(join.waitForExistence(timeout: 5))
+        join.tap()
+        let joinBar = app.navigationBars["调整拼接"]
+        XCTAssertTrue(joinBar.waitForExistence(timeout: 10))
+        // A horizontal drag within the seam editor must not close it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)))
+        XCTAssertTrue(joinBar.exists)
+        edgeSwipe()
+        closed(joinBar)
+        XCTAssertTrue(editorBar.waitForExistence(timeout: 5))
+
+        app.buttons["watermarkTool"].tap()
+        let toggle = app.switches["watermarkEnabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        let red = app.buttons["watermarkColor-red"]
+        XCTAssertTrue(red.waitForExistence(timeout: 5))
+        red.tap()
+        XCTAssertTrue(red.isSelected)
+        edgeSwipe()
+        closed(editorBar)
+
+        // Edge closing follows the normal save-to-history path.
+        show(row)
+        row.tap()
+        XCTAssertTrue(editorBar.waitForExistence(timeout: 10))
+        app.buttons["watermarkTool"].tap()
+        XCTAssertTrue(red.waitForExistence(timeout: 5))
+        XCTAssertTrue(red.isSelected, "边缘返回后重新打开应保留红色水印")
+        app.buttons["关闭"].tap()
+        closed(editorBar)
+
+        let webGuide = app.buttons["webShareTutorial"]
+        show(webGuide)
+        webGuide.tap()
+        let guideBar = app.navigationBars["网页分享教程"]
+        XCTAssertTrue(guideBar.waitForExistence(timeout: 5))
+        let guideY = min(0.9, (guideBar.frame.maxY + 80 - app.frame.minY) / app.frame.height)
+        edgeSwipe(y: guideY)
+        closed(guideBar)
+        XCTAssertTrue(webGuide.waitForExistence(timeout: 5))
+    }
+
 }
 #endif
