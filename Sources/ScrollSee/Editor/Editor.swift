@@ -214,7 +214,7 @@ struct Editor: View {
                             .background(Color.page)
                             .contentShape(Rectangle())
                             .simultaneousGesture(TapGesture().onEnded { editingWatermark = false },
-                                                 including: editingWatermark ? .all : .none)
+                                                 including: editingWatermark ? .all : .subviews)
                         if let strip, strip.duplicates > 0 {
                             Text(String(format: tr("已移除 %lld 张重复截图。"), strip.duplicates)).font(.caption).foregroundStyle(Color.detailInk)
                         }
@@ -953,7 +953,10 @@ private struct WatermarkOptions: View {
     let editingWatermark: FocusState<Bool>.Binding
     private var isEditing: Bool { editingWatermark.wrappedValue }
 
-    private func endEditing() { editingWatermark.wrappedValue = false }
+    private func endEditing() {
+        guard isEditing else { return }
+        editingWatermark.wrappedValue = false
+    }
 
     private var watermarkField: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -1029,7 +1032,7 @@ private struct WatermarkOptions: View {
             .labelsHidden()
             .frame(width: 44, height: 44)
             .accessibilityIdentifier("watermarkCustomColor")
-            .simultaneousGesture(TapGesture().onEnded { endEditing() }, including: isEditing ? .all : .none)
+            .simultaneousGesture(TapGesture().onEnded { endEditing() }, including: isEditing ? .all : .subviews)
             .accessibilityAddTraits(watermark?.customColor == nil ? [] : .isSelected)
         }
     }
@@ -1053,11 +1056,13 @@ private struct WatermarkOptions: View {
                 Text(tr("添加水印"))
                     .font(.subheadline.weight(.semibold))
                     .onTapGesture {
-                        endEditing()
-                        watermark = watermark == nil ? Watermark() : nil
+                        if isEditing { endEditing() }
+                        else { watermark = watermark == nil ? Watermark() : nil }
                     }
                     .accessibilityHidden(true)
                 Spacer(minLength: 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture { endEditing() }
                 if isEditing {
                     Text("\(watermark?.text.count ?? 0) / 80")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -1069,7 +1074,7 @@ private struct WatermarkOptions: View {
                 Toggle(tr("添加水印"), isOn: Binding(
                     get: { watermark != nil },
                     set: {
-                        endEditing()
+                        if !$0 { endEditing() }
                         watermark = $0 ? (watermark ?? Watermark()) : nil
                     }
                 ))
@@ -1085,6 +1090,8 @@ private struct WatermarkOptions: View {
                     HStack(spacing: 0) {
                         watermarkColors
                         Spacer(minLength: 0)
+                            .contentShape(Rectangle())
+                            .onTapGesture { endEditing() }
                         if !isEditing { watermarkPosition.fixedSize() }
                     }
                     VStack(spacing: 0) {
@@ -1109,9 +1116,6 @@ private struct WatermarkOptions: View {
                     }
                 }
             }
-        }
-        .background {
-            Color.clear.contentShape(Rectangle()).onTapGesture { endEditing() }
         }
     }
 }
