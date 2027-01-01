@@ -127,6 +127,23 @@ private struct NativePageBack: UIViewControllerRepresentable {
         controller.restore()
     }
 
+    // SwiftUI can attach a representable's view after its controller update,
+    // and can change the navigation bar/pop state at the end of a push.
+    // Observe the view's real attachment as well as controller appearance.
+    final class AttachmentView: UIView {
+        var onAttachment: (() -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onAttachment?()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onAttachment?()
+        }
+    }
+
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
         var enabled = true
         var prepare: () -> Bool = { true }
@@ -135,21 +152,37 @@ private struct NativePageBack: UIViewControllerRepresentable {
         private weak var originalDelegate: (any UIGestureRecognizerDelegate)?
         private var originalEnabled = false
         private var originalContentEnabled: Bool?
+        private var pendingInstall: Task<Void, Never>?
+        private var appearanceInstall: Task<Void, Never>?
 
         override func loadView() {
-            view = UIView(frame: .zero)
-            view.backgroundColor = .clear
-            view.isUserInteractionEnabled = false
+            let attachment = AttachmentView(frame: .zero)
+            attachment.backgroundColor = .clear
+            attachment.isUserInteractionEnabled = false
+            attachment.onAttachment = { [weak self] in self?.installWhenAttached() }
+            view = attachment
         }
 
         override func didMove(toParent parent: UIViewController?) {
             super.didMove(toParent: parent)
-            if parent != nil { installWhenAttached() }
+            if parent != nil {
+                installWhenAttached()
+            } else {
+                restore()
+            }
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             installWhenAttached()
+            // The SwiftUI toolbar preference can settle after didAppear.
+            // Check again once the native transition/toolbar has settled.
+            appearanceInstall?.cancel()
+            appearanceInstall = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                self?.install()
+            }
         }
 
         override func viewDidDisappear(_ animated: Bool) {
@@ -158,34 +191,70 @@ private struct NativePageBack: UIViewControllerRepresentable {
         }
 
         func installWhenAttached() {
-            // SwiftUI can set navigation-bar and recognizer state in the same
-            // update pass. Install after that pass, only for the visible page.
-            Task { @MainActor [weak self] in
+            guard pendingInstall == nil else { return }
+            pendingInstall = Task { @MainActor [weak self] in
                 await Task.yield()
-                self?.install()
+                guard !Task.isCancelled, let self else { return }
+                self.pendingInstall = nil
+                self.install()
             }
         }
 
-        private func install() {
-            guard isViewLoaded, view.window != nil,
-                  let nav = navigationController,
-                  let top = nav.topViewController,
-                  nav.viewControllers.count > 1,
-                  let edge = nav.interactivePopGestureRecognizer else { return }
-            // Verify that the bridge belongs to the visible navigation page.
-            var ancestor: UIViewController? = self
-            while let current = ancestor, current !== top {
-                ancestor = current.parent
+        // A representable embedded in a List/ScrollView can be hosted by a
+        // different child controller from the actual navigation destination.
+        // Match the real visible view hierarchy, not just controller.parent.
+        private func visibleNavigation() -> (UINavigationController, UIViewController)? {
+            guard isViewLoaded, let window = view.window else { return nil }
+            func match(_ nav: UINavigationController) -> (UINavigationController, UIViewController)? {
+                guard nav.viewControllers.count > 1,
+                      let top = nav.topViewController,
+                      let topView = top.viewIfLoaded,
+                      topView.window === window,
+                      view.isDescendant(of: topView) else { return nil }
+                return (nav, top)
             }
-            guard ancestor === top else { return }
+            if let nav = navigationController, let result = match(nav) { return result }
+            var responder: UIResponder? = view
+            while let current = responder {
+                if let controller = current as? UIViewController {
+                    if let nav = controller as? UINavigationController, let result = match(nav) { return result }
+                    if let nav = controller.navigationController, let result = match(nav) { return result }
+                }
+                responder = current.next
+            }
+            // Some SwiftUI hosting boundaries do not expose their navigation
+            // controller through next/parent. Search only this window and
+            // verify containment, so another stack or sheet is never changed.
+            func find(in controller: UIViewController) -> (UINavigationController, UIViewController)? {
+                if let nav = controller as? UINavigationController, let result = match(nav) { return result }
+                for child in controller.children {
+                    if let result = find(in: child) { return result }
+                }
+                return nil
+            }
+            return window.rootViewController.flatMap { find(in: $0) }
+        }
+
+        private func install() {
+            guard let (nav, top) = visibleNavigation(),
+                  let edge = nav.interactivePopGestureRecognizer else { return }
+
+            // Do not alter the recognizer during a push or an interactive pop.
+            // A completed/cancelled transition will be followed by appearance
+            // or layout; also arrange a post-transition check explicitly.
+            if let transition = nav.transitionCoordinator, transition.isAnimated {
+                transition.animate(alongsideTransition: nil) { [weak self] _ in
+                    self?.installWhenAttached()
+                }
+                return
+            }
 
             if edge.delegate !== self {
-                restore()
+                restoreDelegate()
                 navigation = nav
                 page = top
                 // A child push can appear before the previous bridge's
-                // disappearance callback. Keep the system delegate, not a
-                // chain of temporary page delegates.
+                // disappearance callback. Preserve UIKit's original delegate.
                 if let previous = edge.delegate as? Controller {
                     originalDelegate = previous.originalDelegate
                     originalEnabled = previous.originalEnabled
@@ -202,14 +271,12 @@ private struct NativePageBack: UIViewControllerRepresentable {
             navigation = nav
             page = top
             if !edge.isEnabled { edge.isEnabled = true }
-            // iOS 26 also offers a full-content pop gesture; the editor and
-            // tutorial need center drags for image adjustments and paging.
             if #available(iOS 26.0, *) {
                 nav.interactiveContentPopGestureRecognizer?.isEnabled = false
             }
         }
 
-        func restore() {
+        private func restoreDelegate() {
             if let nav = navigation, let edge = nav.interactivePopGestureRecognizer,
                edge.delegate === self {
                 edge.delegate = originalDelegate
@@ -224,10 +291,19 @@ private struct NativePageBack: UIViewControllerRepresentable {
             originalContentEnabled = nil
         }
 
+        func restore() {
+            pendingInstall?.cancel()
+            pendingInstall = nil
+            appearanceInstall?.cancel()
+            appearanceInstall = nil
+            restoreDelegate()
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard enabled, let nav = navigation,
                   nav.topViewController === page, nav.viewControllers.count > 1,
-                  nav.transitionCoordinator == nil, nav.presentedViewController == nil,
+                  nav.transitionCoordinator?.isAnimated != true,
+                  nav.presentedViewController == nil,
                   page?.presentedViewController == nil else { return false }
             return prepare()
         }

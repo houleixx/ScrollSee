@@ -183,19 +183,19 @@ extension TutorialTests {
     func testAppearanceSwitchPersists() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-tutorialCompleted", "YES", "-resetAppearanceForUITests"]
+        // Appearance persistence is independent of notification permissions.
+        // Use the existing authorized fixture, avoiding a SpringBoard prompt
+        // swallowing the first tap when the simulator is starting up.
+        app.launchArguments = ["-tutorialCompleted", "YES", "-resetAppearanceForUITests",
+                               "-notificationStatusForUITests", "authorized"]
         launchInChinese(app)
-        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        if permission.waitForExistence(timeout: 3) {
-            let allow = permission.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
-            if allow.exists { allow.tap() }
-        }
         let settings = app.buttons["settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
         settings.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10))
         func verifySelection(_ mode: String) {
             let option = app.buttons["appearance-" + mode]
-            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            XCTAssertTrue(option.waitForExistence(timeout: 10), "设置页面未显示外观选项：\(app.debugDescription)")
             XCTAssertTrue(option.isSelected)
         }
         func choose(_ mode: String) {
@@ -211,7 +211,7 @@ extension TutorialTests {
         home.lifetime = .keepAlways
         add(home)
         app.terminate()
-        app.launchArguments = ["-tutorialCompleted", "YES"]
+        app.launchArguments = ["-tutorialCompleted", "YES", "-notificationStatusForUITests", "authorized"]
         launchInChinese(app)
         settings.tap()
         verifySelection("dark")
@@ -607,7 +607,7 @@ extension TutorialTests {
         launchInChinese(app)
 
         func edgeSwipe(y: CGFloat = 0.38) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: y))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: y))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: y)))
         }
         func show(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
@@ -631,6 +631,7 @@ extension TutorialTests {
         app.buttons["settings"].tap()
         let settings = app.navigationBars["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appearance-system"].waitForExistence(timeout: 5))
         edgeSwipe()
         closed(settings)
 
@@ -686,7 +687,7 @@ extension TutorialTests {
         XCTAssertTrue(red.isSelected)
         // Slowly drag a short distance, pause, and release. Native interactive
         // pop must cancel rather than treating any right swipe as a close.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.38))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.38))
             .press(forDuration: 0.05,
                    thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.38)),
                    withVelocity: .slow, thenHoldForDuration: 0.5)
