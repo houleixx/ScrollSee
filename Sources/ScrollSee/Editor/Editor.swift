@@ -19,7 +19,7 @@ private enum Tool: String, CaseIterable {
         case .hide: "rectangle.dashed"
         case .outline: "pencil.tip"
         case .frame: "iphone"
-        case .watermark: "textformat"
+        case .watermark: "signature"
         }
     }
 }
@@ -78,6 +78,7 @@ struct Editor: View {
     @State private var marks = [Mark]()
     @State private var decoration: FrameDecoration?
     @State private var watermark: Watermark?
+    @FocusState private var editingWatermark: Bool
     @State private var decoratedPreview: UIImage?
     @State private var redo = [Mark]()
     @State private var draft: CGRect?
@@ -211,6 +212,9 @@ struct Editor: View {
                             }
                             .padding(.horizontal, 14).padding(.top, 8)
                             .background(Color.page)
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(TapGesture().onEnded { editingWatermark = false },
+                                                 including: editingWatermark ? .all : .none)
                         if let strip, strip.duplicates > 0 {
                             Text(String(format: tr("已移除 %lld 张重复截图。"), strip.duplicates)).font(.caption).foregroundStyle(Color.detailInk)
                         }
@@ -243,7 +247,10 @@ struct Editor: View {
             .navigationTitle(tr("长图预览")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("关闭")) { if persist() { dismiss() } }
+                    Button(tr("关闭")) {
+                        editingWatermark = false
+                        if persist() { dismiss() }
+                    }
                         .tint(Color.dismissInk)
                         .disabled(saving)
                 }
@@ -364,7 +371,10 @@ struct Editor: View {
     }
 
     private func previewAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            editingWatermark = false
+            action()
+        } label: {
             Image(systemName: symbol)
                 .resizable().scaledToFit()
                 .fontWeight(.medium)
@@ -459,6 +469,7 @@ struct Editor: View {
                         .frame(minHeight: proxy.size.height)
                 }
                 .squarePreviewEdges()
+                .accessibilityIdentifier("longImagePreview")
                 .scrollDisabled(drawing)
                 .simultaneousGesture(
                     MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
@@ -476,6 +487,7 @@ struct Editor: View {
                     .frame(minHeight: proxy.size.height, alignment: .top)
             }
             .squarePreviewEdges()
+            .accessibilityIdentifier("longImagePreview")
             .simultaneousGesture(
                 MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
                     .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
@@ -502,6 +514,7 @@ struct Editor: View {
                 }
                 .frame(maxWidth: .infinity)
                 Button {
+                    editingWatermark = false
                     Task { await save(image) }
                 } label: {
                     toolLabel(tr("保存"), symbol: "square.and.arrow.down")
@@ -521,6 +534,7 @@ struct Editor: View {
 
     private func toolRow(_ items: [Tool], minWidth: CGFloat) -> EditorToolRow {
         EditorToolRow(items: items, minWidth: minWidth, tool: tool) { item in
+            editingWatermark = false
             if item == .join {
                 joining = true
                 return
@@ -569,7 +583,7 @@ struct Editor: View {
         case .frame:
             FrameOptions(decoration: $decoration)
         case .watermark:
-            WatermarkOptions(watermark: $watermark)
+            WatermarkOptions(watermark: $watermark, editingWatermark: $editingWatermark)
         case .hide, .outline:
             HStack {
                 Text(String(format: tr("拖动框选，再点「%@」恢复滚动"), tr(tool.rawValue))).font(.caption)
@@ -936,7 +950,10 @@ private struct FrameOptions: View {
 private struct WatermarkOptions: View {
     @Binding var watermark: Watermark?
     @Environment(\.colorScheme) private var colorScheme
-    @FocusState private var editingWatermark: Bool
+    let editingWatermark: FocusState<Bool>.Binding
+    private var isEditing: Bool { editingWatermark.wrappedValue }
+
+    private func endEditing() { editingWatermark.wrappedValue = false }
 
     private var watermarkField: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -949,12 +966,13 @@ private struct WatermarkOptions: View {
                 set: { watermark?.text = String($0.prefix(80)) }
             ))
             .textFieldStyle(.plain)
-            .focused($editingWatermark)
+            .focused(editingWatermark)
             .submitLabel(.done)
+            .onSubmit { endEditing() }
             .autocorrectionDisabled()
             .accessibilityLabel(tr("水印文字"))
             .accessibilityIdentifier("watermarkText")
-            if editingWatermark, watermark?.text.isEmpty == false {
+            if isEditing, watermark?.text.isEmpty == false {
                 Button {
                     watermark?.text = ""
                 } label: {
@@ -968,16 +986,17 @@ private struct WatermarkOptions: View {
             }
         }
         .padding(.leading, 12)
-        .padding(.trailing, editingWatermark ? 0 : 12)
+        .padding(.trailing, isEditing ? 0 : 12)
         .frame(minHeight: 44)
         .background(colorScheme == .dark ? Color.controlFill : Color(uiColor: .tertiarySystemFill), in: shape)
-        .overlay(shape.strokeBorder(editingWatermark ? Color.flatAction : Color.secondary.opacity(0.2)))
+        .overlay(shape.strokeBorder(isEditing ? Color.flatAction : Color.secondary.opacity(0.2)))
     }
 
     private func inkButton(_ ink: Watermark.Ink) -> some View {
         let selected = watermark?.customColor == nil && watermark?.ink == ink
         return Button {
             watermark?.select(ink)
+            endEditing()
         } label: {
             Circle().fill(Color(uiColor: ink.color))
                 .overlay(Circle().strokeBorder(Color.secondary.opacity(0.4)))
@@ -1010,6 +1029,7 @@ private struct WatermarkOptions: View {
             .labelsHidden()
             .frame(width: 44, height: 44)
             .accessibilityIdentifier("watermarkCustomColor")
+            .simultaneousGesture(TapGesture().onEnded { endEditing() }, including: isEditing ? .all : .none)
             .accessibilityAddTraits(watermark?.customColor == nil ? [] : .isSelected)
         }
     }
@@ -1032,12 +1052,26 @@ private struct WatermarkOptions: View {
             HStack {
                 Text(tr("添加水印"))
                     .font(.subheadline.weight(.semibold))
-                    .onTapGesture { watermark = watermark == nil ? Watermark() : nil }
+                    .onTapGesture {
+                        endEditing()
+                        watermark = watermark == nil ? Watermark() : nil
+                    }
                     .accessibilityHidden(true)
-                Spacer()
+                Spacer(minLength: 4)
+                if isEditing {
+                    Text("\(watermark?.text.count ?? 0) / 80")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Button(tr("完成")) { endEditing() }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("finishWatermark")
+                }
                 Toggle(tr("添加水印"), isOn: Binding(
                     get: { watermark != nil },
-                    set: { watermark = $0 ? (watermark ?? Watermark()) : nil }
+                    set: {
+                        endEditing()
+                        watermark = $0 ? (watermark ?? Watermark()) : nil
+                    }
                 ))
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -1047,28 +1081,18 @@ private struct WatermarkOptions: View {
             }
             if watermark != nil {
                 watermarkField
-                if editingWatermark {
-                    HStack {
-                        Text("\(watermark?.text.count ?? 0) / 80")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        Spacer()
-                        Button(tr("完成")) { editingWatermark = false }
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .accessibilityIdentifier("finishWatermark")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        watermarkColors
+                        Spacer(minLength: 0)
+                        if !isEditing { watermarkPosition.fixedSize() }
                     }
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 0) {
-                            watermarkColors
-                            Spacer(minLength: 0)
-                            watermarkPosition.fixedSize()
-                        }
-                        VStack(spacing: 0) {
-                            watermarkColors
-                            watermarkPosition
-                        }
+                    VStack(spacing: 0) {
+                        watermarkColors
+                        if !isEditing { watermarkPosition }
                     }
+                }
+                if !isEditing {
                     HStack {
                         Text(tr("大小")).font(.caption)
                         Slider(value: Binding(
@@ -1085,6 +1109,9 @@ private struct WatermarkOptions: View {
                     }
                 }
             }
+        }
+        .background {
+            Color.clear.contentShape(Rectangle()).onTapGesture { endEditing() }
         }
     }
 }
