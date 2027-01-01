@@ -273,6 +273,7 @@ extension TutorialTests {
         delete.tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["删除"].tap()
+        XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 10))
         let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: row)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 10), .completed)
     }
