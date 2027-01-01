@@ -702,8 +702,16 @@ extension TutorialTests {
         webGuide.tap()
         let guideBar = app.navigationBars["网页分享教程"]
         XCTAssertTrue(guideBar.waitForExistence(timeout: 5))
-        let guideY = min(0.9, (guideBar.frame.maxY + 80 - app.frame.minY) / app.frame.height)
-        edgeSwipe(y: guideY)
+        // A system sheet may be inset from the physical screen edge on iOS 26.
+        // Start inside its actual leading content edge, not in the dimming region.
+        let guideContent = app.scrollViews["webShareGuideScroll"]
+        XCTAssertTrue(guideContent.waitForExistence(timeout: 5))
+        let sheet = guideContent.frame
+        let y = min(sheet.midY, sheet.minY + 80)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: sheet.minX - app.frame.minX + 8, dy: y - app.frame.minY))
+        let end = origin.withOffset(CGVector(dx: sheet.midX - app.frame.minX, dy: y - app.frame.minY))
+        start.press(forDuration: 0.05, thenDragTo: end)
         closed(guideBar)
         XCTAssertTrue(webGuide.waitForExistence(timeout: 5))
     }
