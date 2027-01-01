@@ -412,7 +412,7 @@ extension Recent {
     private static var cacheRoot: URL { URL.cachesDirectory.appending(path: "ScrollSeeBases") }
     var diskFolder: URL { Self.cacheRoot.appending(path: id.lastPathComponent) }
 
-    private static let baseVersion = 5
+    private static let baseVersion = 6
 
     private struct Index: Codable {
         let version: Int
