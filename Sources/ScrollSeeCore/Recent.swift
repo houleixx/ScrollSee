@@ -1,6 +1,7 @@
 import CoreGraphics
 import ImageIO
 import Foundation
+import UniformTypeIdentifiers
 
 struct Mark: Codable, Equatable, Sendable {
     let rect: CGRect
@@ -207,6 +208,100 @@ struct Recent: Identifiable, Sendable {
         }
     }
 
+    // Export immutable sources only, never the edited image or the project manifest.
+    // The caller owns the unique temporary directory and removes it after sharing.
+    @concurrent func exportOriginals(to folder: URL) async throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        switch state.kind {
+        case .movie(let name):
+            let output = folder.appendingPathComponent("ScrollSee-original." + URL(fileURLWithPath: name).pathExtension)
+            try fm.copyItem(at: id.appendingPathComponent(name), to: output)
+            return output
+        case .webPage:
+            let output = folder.appendingPathComponent("ScrollSee-original.png")
+            try fm.copyItem(at: id.appendingPathComponent("web-page.png"), to: output)
+            return output
+        case .recording, .photos:
+            let files: [(URL, String)]
+            switch state.kind {
+            case .recording:
+                files = try fm.contentsOfDirectory(at: id, includingPropertiesForKeys: [.isRegularFileKey])
+                    .filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
+                    .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                    .map { ($0, $0.lastPathComponent) }
+            case .photos(let count, _):
+                files = (0..<count).map { index in
+                    let url = id.appendingPathComponent("image-\(index)")
+                    let ext = CGImageSourceCreateWithURL(url as CFURL, nil)
+                        .flatMap { CGImageSourceGetType($0) }
+                        .flatMap { UTType($0 as String)?.preferredFilenameExtension } ?? "image"
+                    return (url, String(format: "%04d", index) + "." + ext)
+                }
+            default: throw StitchError.unreadable
+            }
+            guard !files.isEmpty else { throw StitchError.unreadable }
+            let output = folder.appendingPathComponent("ScrollSee-originals.zip")
+            try Self.writeOriginalZIP(files, to: output)
+            return output
+        }
+    }
+
+    // PNG/JPEG are already compressed. A stored ZIP preserves exact bytes, avoids
+    // a dependency, and holds at most one frame in memory. ZIP32 limits are checked.
+    private static func writeOriginalZIP(_ files: [(URL, String)], to output: URL) throws {
+        guard files.count <= Int(UInt16.max),
+              FileManager.default.createFile(atPath: output.path, contents: nil) else { throw StitchError.limit }
+        let handle = try FileHandle(forWritingTo: output)
+        defer { try? handle.close() }
+        var central = Data()
+        var offset: UInt64 = 0
+        let limit = UInt64(UInt32.max)
+        let crcTable: [UInt32] = (0..<256).map { index in
+            var value = UInt32(index)
+            for _ in 0..<8 { value = (value & 1 == 1 ? 0xedb88320 : 0) ^ (value >> 1) }
+            return value
+        }
+        for (url, name) in files {
+            try Task.checkCancellation()
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw StitchError.unreadable
+            }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let filename = Data(name.utf8)
+            guard UInt64(data.count) < limit, filename.count <= Int(UInt16.max),
+                  offset + UInt64(30 + filename.count + data.count) < limit else { throw StitchError.limit }
+            var crc = UInt32.max
+            for byte in data { crc = crcTable[Int((crc ^ UInt32(byte)) & 255)] ^ (crc >> 8) }
+            crc ^= UInt32.max
+            let size = UInt32(data.count), length = UInt16(filename.count)
+            var local = Data()
+            local.zipAppend(UInt32(0x04034b50))
+            local.zipAppend(UInt16(20)); local.zipAppend(UInt16(0x0800)); local.zipAppend(UInt16(0))
+            local.zipAppend(UInt16(0)); local.zipAppend(UInt16(33))
+            local.zipAppend(crc); local.zipAppend(size); local.zipAppend(size)
+            local.zipAppend(length); local.zipAppend(UInt16(0)); local.append(filename)
+            var entry = Data()
+            entry.zipAppend(UInt32(0x02014b50))
+            entry.zipAppend(UInt16(20)); entry.zipAppend(UInt16(20)); entry.zipAppend(UInt16(0x0800))
+            entry.zipAppend(UInt16(0)); entry.zipAppend(UInt16(0)); entry.zipAppend(UInt16(33))
+            entry.zipAppend(crc); entry.zipAppend(size); entry.zipAppend(size)
+            entry.zipAppend(length); entry.zipAppend(UInt16(0)); entry.zipAppend(UInt16(0))
+            entry.zipAppend(UInt16(0)); entry.zipAppend(UInt16(0)); entry.zipAppend(UInt32(0))
+            entry.zipAppend(UInt32(offset)); entry.append(filename)
+            central.append(entry)
+            try handle.write(contentsOf: local); try handle.write(contentsOf: data)
+            offset += UInt64(local.count + data.count)
+        }
+        guard offset + UInt64(central.count + 22) < limit else { throw StitchError.limit }
+        try handle.write(contentsOf: central)
+        var end = Data()
+        end.zipAppend(UInt32(0x06054b50)); end.zipAppend(UInt16(0)); end.zipAppend(UInt16(0))
+        end.zipAppend(UInt16(files.count)); end.zipAppend(UInt16(files.count))
+        end.zipAppend(UInt32(central.count)); end.zipAppend(UInt32(offset)); end.zipAppend(UInt16(0))
+        try handle.write(contentsOf: end)
+    }
+
     @concurrent func restore() async throws -> Source {
         switch state.kind {
         case .recording: return .recording(id)
@@ -317,7 +412,7 @@ extension Recent {
     private static var cacheRoot: URL { URL.cachesDirectory.appending(path: "ScrollSeeBases") }
     var diskFolder: URL { Self.cacheRoot.appending(path: id.lastPathComponent) }
 
-    private static let baseVersion = 4
+    private static let baseVersion = 5
 
     private struct Index: Codable {
         let version: Int
@@ -411,5 +506,12 @@ extension Recent {
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
         return Base(image: result, strip: strip, skipped: entry.skipped, reviewRows: entry.reviewRows,
                     cleanup: cleanup, cuts: cuts)
+    }
+}
+
+private extension Data {
+    mutating func zipAppend<T: FixedWidthInteger>(_ value: T) {
+        var little = value.littleEndian
+        Swift.withUnsafeBytes(of: &little) { append(contentsOf: $0) }
     }
 }
