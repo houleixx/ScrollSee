@@ -93,10 +93,10 @@ extension View {
     }
 }
 
-// Pushed pages share the NavigationStack's actual UIKit transition. Re-enable
-// its edge recognizer when SwiftUI hides the back button for custom close
-// actions. Never emulate a pop with an onEnded drag: UIKit tracks the finger
-// and decides whether to complete or cancel the transition.
+// Keep NavigationStack's native push. Older systems use its edge pop; on
+// iOS 26+ a UIKit percent-driven pop restores the interaction when the
+// hidden root toolbar prevents the system recognizer from completing.
+// The actual navigation transition follows the finger and can be cancelled.
 extension View {
     @MainActor
     func nativePageBack(enabled: Bool = true, prepare: @escaping () -> Bool = { true }) -> some View {
@@ -147,6 +147,101 @@ private struct NativePageBack: UIViewControllerRepresentable {
         }
     }
 
+    // A real UIKit navigation transition, not a SwiftUI drag that dismisses
+    // on release. UIKit owns the navigation stack and cancellation; the
+    // animator provides the standard leading-edge/parallax movement.
+    @MainActor
+    final class EdgePopAnimator: NSObject, UIViewControllerAnimatedTransitioning {
+        func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
+            0.35
+        }
+
+        func animateTransition(using context: any UIViewControllerContextTransitioning) {
+            guard let from = context.view(forKey: .from),
+                  let to = context.view(forKey: .to),
+                  let destination = context.viewController(forKey: .to) else {
+                context.completeTransition(false)
+                return
+            }
+            let container = context.containerView
+            let width = max(container.bounds.width, 1)
+            let fromTransform = from.transform
+            let toTransform = to.transform
+            to.frame = context.finalFrame(for: destination)
+            container.insertSubview(to, belowSubview: from)
+            to.transform = toTransform.translatedBy(x: -width * 0.28, y: 0)
+            UIView.animate(withDuration: transitionDuration(using: context),
+                           delay: 0, options: [.curveLinear, .allowUserInteraction]) {
+                from.transform = fromTransform.translatedBy(x: width, y: 0)
+                to.transform = toTransform
+            } completion: { _ in
+                let cancelled = context.transitionWasCancelled
+                from.transform = fromTransform
+                to.transform = toTransform
+                if cancelled { to.removeFromSuperview() }
+                context.completeTransition(!cancelled)
+            }
+        }
+    }
+
+    // Install only for the duration of an edge pop. Forward the original
+    // SwiftUI navigation delegate's callbacks so its path stays synchronized.
+    @MainActor
+    final class EdgePopSession: NSObject, UINavigationControllerDelegate {
+        weak var navigation: UINavigationController?
+        weak var original: (any UINavigationControllerDelegate)?
+        let driver = UIPercentDrivenInteractiveTransition()
+        private let animator = EdgePopAnimator()
+        var onCompletion: (() -> Void)?
+
+        init(navigation: UINavigationController) {
+            self.navigation = navigation
+            original = navigation.delegate
+            super.init()
+            driver.completionCurve = .easeOut
+        }
+
+        func navigationController(
+            _ navigationController: UINavigationController,
+            animationControllerFor operation: UINavigationController.Operation,
+            from fromVC: UIViewController, to toVC: UIViewController
+        ) -> (any UIViewControllerAnimatedTransitioning)? {
+            if operation == .pop { return animator }
+            return original?.navigationController?(
+                navigationController, animationControllerFor: operation, from: fromVC, to: toVC)
+        }
+
+        func navigationController(
+            _ navigationController: UINavigationController,
+            interactionControllerFor animationController: any UIViewControllerAnimatedTransitioning
+        ) -> (any UIViewControllerInteractiveTransitioning)? {
+            if animationController === animator { return driver }
+            return original?.navigationController?(navigationController, interactionControllerFor: animationController)
+        }
+
+        func navigationController(_ navigationController: UINavigationController,
+                                  willShow viewController: UIViewController, animated: Bool) {
+            original?.navigationController?(navigationController, willShow: viewController, animated: animated)
+        }
+
+        func navigationController(_ navigationController: UINavigationController,
+                                  didShow viewController: UIViewController, animated: Bool) {
+            original?.navigationController?(navigationController, didShow: viewController, animated: animated)
+            restore()
+        }
+
+        func restore() {
+            if let navigation, navigation.delegate === self { navigation.delegate = original }
+            let completed = onCompletion
+            onCompletion = nil
+            completed?()
+        }
+    }
+
+    final class PageEdgePan: UIScreenEdgePanGestureRecognizer {
+        weak var owner: Controller?
+    }
+
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
         var enabled = true
         var prepare: () -> Bool = { true }
@@ -155,7 +250,10 @@ private struct NativePageBack: UIViewControllerRepresentable {
         private weak var activePop: UIGestureRecognizer?
         private weak var originalDelegate: (any UIGestureRecognizerDelegate)?
         private var originalEnabled = false
-        private var originalEdgeEnabled: Bool?
+        private var originalContentEnabled: Bool?
+        private var customEdge: PageEdgePan?
+        private var session: EdgePopSession?
+        private var dragProgress: CGFloat = 0
         #if DEBUG
         private let popLog = Logger(subsystem: "com.holly.ScrollSee", category: "NativePageBack")
         private var lastInstallLog = ""
@@ -252,13 +350,11 @@ private struct NativePageBack: UIViewControllerRepresentable {
         }
 
         private func install() {
-            guard let (nav, top) = visibleNavigation(),
+            guard session == nil, let (nav, top) = visibleNavigation(),
                   let edge = nav.interactivePopGestureRecognizer else {
                 traceInstall("No visible navigation destination; attached=\(isViewLoaded && view.window != nil)")
                 return
             }
-
-            // Do not change a recognizer in the middle of its transition.
             if let transition = nav.transitionCoordinator, transition.isAnimated {
                 transition.animate(alongsideTransition: nil) { [weak self] _ in
                     self?.installWhenAttached()
@@ -266,56 +362,131 @@ private struct NativePageBack: UIViewControllerRepresentable {
                 return
             }
 
-            // On iOS 26 UIKit introduces a second, content-based interactive
-            // pop recognizer. The hidden root toolbar can prevent the older
-            // screen-edge recognizer from participating in that transition.
-            // Use UIKit's content recognizer in that case, but explicitly
-            // accept touches only at the leading edge. This preserves native
-            // progress/cancellation without letting ordinary content pans pop.
-            let pop: UIGestureRecognizer
-            if #available(iOS 26.0, *),
-               let content = nav.interactiveContentPopGestureRecognizer {
-                pop = content
+            if #available(iOS 26.0, *) {
+                if customEdge == nil || navigation !== nav {
+                    restoreDelegate()
+                    // A nested destination can appear before the old bridge
+                    // disappears. Release its recognizer and restore UIKit
+                    // flags before installing the new owner.
+                    for case let previous as PageEdgePan in nav.view.gestureRecognizers ?? [] {
+                        previous.owner?.restoreDelegate()
+                    }
+                    navigation = nav
+                    page = top
+                    originalEnabled = edge.isEnabled
+                    originalContentEnabled = nav.interactiveContentPopGestureRecognizer?.isEnabled
+                    let gesture = PageEdgePan(target: self, action: #selector(handleEdge(_:)))
+                    gesture.owner = self
+                    gesture.edges = .left
+                    gesture.delegate = self
+                    gesture.maximumNumberOfTouches = 1
+                    nav.view.addGestureRecognizer(gesture)
+                    customEdge = gesture
+                    activePop = gesture
+                }
+                page = top
+                if edge.isEnabled { edge.isEnabled = false }
+                if nav.interactiveContentPopGestureRecognizer?.isEnabled == true {
+                    nav.interactiveContentPopGestureRecognizer?.isEnabled = false
+                }
+                traceInstall("Installed UIKit interactive edge transition; depth=\(nav.viewControllers.count)")
             } else {
-                pop = edge
-            }
-
-            if pop.delegate !== self || activePop !== pop {
-                restoreDelegate()
+                if edge.delegate !== self {
+                    restoreDelegate()
+                    navigation = nav
+                    page = top
+                    activePop = edge
+                    if let previous = edge.delegate as? Controller {
+                        originalDelegate = previous.originalDelegate
+                        originalEnabled = previous.originalEnabled
+                    } else {
+                        originalDelegate = edge.delegate
+                        originalEnabled = edge.isEnabled
+                    }
+                    edge.delegate = self
+                }
                 navigation = nav
                 page = top
-                activePop = pop
-                if let previous = pop.delegate as? Controller {
-                    originalDelegate = previous.originalDelegate
-                    originalEnabled = previous.originalEnabled
-                    originalEdgeEnabled = previous.originalEdgeEnabled
-                } else {
-                    originalDelegate = pop.delegate
-                    originalEnabled = pop.isEnabled
-                    originalEdgeEnabled = pop !== edge ? edge.isEnabled : nil
-                }
-                pop.delegate = self
+                if !edge.isEnabled { edge.isEnabled = true }
+                traceInstall("Installed native edge transition; depth=\(nav.viewControllers.count)")
             }
-            navigation = nav
-            page = top
-            if pop !== edge, edge.isEnabled { edge.isEnabled = false }
-            if !pop.isEnabled { pop.isEnabled = true }
-            traceInstall("Installed \(String(describing: type(of: pop))); nativeContent=\(pop !== edge), depth=\(nav.viewControllers.count), enabled=\(pop.isEnabled)")
         }
 
         private func restoreDelegate() {
-            if let nav = navigation, let pop = activePop, pop.delegate === self {
-                pop.delegate = originalDelegate
-                pop.isEnabled = originalEnabled
-                if let originalEdgeEnabled {
-                    nav.interactivePopGestureRecognizer?.isEnabled = originalEdgeEnabled
+            if let nav = navigation {
+                if let gesture = customEdge {
+                    gesture.view?.removeGestureRecognizer(gesture)
+                    nav.interactivePopGestureRecognizer?.isEnabled = originalEnabled
+                    if #available(iOS 26.0, *), let originalContentEnabled {
+                        nav.interactiveContentPopGestureRecognizer?.isEnabled = originalContentEnabled
+                    }
+                } else if let pop = activePop, pop.delegate === self {
+                    pop.delegate = originalDelegate
+                    pop.isEnabled = originalEnabled
                 }
             }
             navigation = nil
             page = nil
             activePop = nil
+            customEdge = nil
             originalDelegate = nil
-            originalEdgeEnabled = nil
+            originalContentEnabled = nil
+        }
+
+        @objc private func handleEdge(_ gesture: PageEdgePan) {
+            switch gesture.state {
+            case .began:
+                guard session == nil, let nav = navigation, nav.topViewController === page else { return }
+                let interaction = EdgePopSession(navigation: nav)
+                session = interaction
+                dragProgress = 0
+                // Retain the bridge through the interactive transition:
+                // SwiftUI may dismantle a destination while UIKit is
+                // settling the pop, but the edge must remain responsive.
+                interaction.onCompletion = { [self] in
+                    session = nil
+                    if visibleNavigation() == nil {
+                        restoreDelegate()
+                    } else {
+                        installWhenAttached()
+                    }
+                }
+                nav.delegate = interaction
+                guard nav.popViewController(animated: true) != nil else {
+                    interaction.restore()
+                    return
+                }
+                // Keep the delegate alive through SwiftUI dismantling the
+                // source view, and restore it after UIKit settles the stack.
+                if let transition = nav.transitionCoordinator {
+                    transition.animate(alongsideTransition: nil) { [interaction] _ in
+                        Task { @MainActor in
+                            await Task.yield()
+                            interaction.restore()
+                        }
+                    }
+                }
+                #if DEBUG
+                popLog.notice("UIKit interactive pop started")
+                #endif
+            case .changed:
+                guard let session, let view = gesture.view else { return }
+                dragProgress = min(max(gesture.translation(in: view).x / max(view.bounds.width, 1), 0), 1)
+                session.driver.update(dragProgress)
+            case .ended:
+                guard let session, let view = gesture.view else { return }
+                let progress = min(max(gesture.translation(in: view).x / max(view.bounds.width, 1), 0), 1)
+                let velocity = gesture.velocity(in: view).x
+                if progress >= 0.5 || (progress >= 0.20 && velocity > 650) {
+                    session.driver.finish()
+                } else {
+                    session.driver.cancel()
+                }
+            case .cancelled, .failed:
+                session?.driver.cancel()
+            default:
+                break
+            }
         }
 
         func restore() {
@@ -323,21 +494,12 @@ private struct NativePageBack: UIViewControllerRepresentable {
             pendingInstall = nil
             appearanceInstall?.cancel()
             appearanceInstall = nil
-            restoreDelegate()
-        }
-
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldReceive touch: UITouch) -> Bool {
-            guard gestureRecognizer === activePop, enabled,
-                  let window = viewIfLoaded?.window else { return false }
-            // Limit UIKit's content pan to the same narrow leading edge as
-            // the original system gesture, in window coordinates.
-            let location = touch.location(in: window)
-            return location.x <= window.bounds.minX + 16
+            // Let UIKit finish/cancel before removing the active edge.
+            if session == nil { restoreDelegate() }
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard enabled, let nav = navigation,
+            guard enabled, session == nil, let nav = navigation,
                   gestureRecognizer === activePop,
                   nav.topViewController === page, nav.viewControllers.count > 1,
                   nav.transitionCoordinator?.isAnimated != true,
@@ -361,8 +523,8 @@ private struct NativePageBack: UIViewControllerRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            // Give the edge-limited native pan precedence over competing
-            // content pans; away from the edge it does not accept the touch.
+            // Give the screen-edge pan precedence over competing content
+            // pans; away from the edge it cannot accept the touch.
             otherGestureRecognizer is UIPanGestureRecognizer
         }
     }
