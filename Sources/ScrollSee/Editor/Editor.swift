@@ -11,7 +11,7 @@ private enum Tool: String, CaseIterable {
     case frame = "套壳"
     case watermark = "水印"
 
-    var symbol: String {
+    var symbol: String? {
         switch self {
         case .join: "rectangle.split.2x1"
         case .clean: "eraser"
@@ -19,7 +19,7 @@ private enum Tool: String, CaseIterable {
         case .hide: "rectangle.dashed"
         case .outline: "pencil.tip"
         case .frame: "iphone"
-        case .watermark: "signature"
+        case .watermark: nil
         }
     }
 }
@@ -31,6 +31,7 @@ private extension Watermark.Ink {
         case .white: .white
         case .black: .black
         case .mint: UIColor(red: 0.40, green: 0.92, blue: 0.76, alpha: 1)
+        case .red: UIColor(red: 0.90, green: 0.14, blue: 0.18, alpha: 1)
         }
     }
 }
@@ -244,10 +245,7 @@ struct Editor: View {
             .navigationTitle(tr("长图预览")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("关闭")) {
-                        watermarkTextFocused = false
-                        if persist() { dismiss() }
-                    }
+                    Button(tr("关闭"), action: closePreview)
                         .tint(Color.dismissInk)
                         .disabled(saving)
                 }
@@ -315,6 +313,8 @@ struct Editor: View {
             } else { nil }
         }
         .interactiveDismissDisabled()
+        .edgeSwipeClose(enabled: !saving && !deleted && !joining && share == nil && !confirmDelete && !showReminder && message == nil,
+                        action: closePreview)
         .onChange(of: phase) {
             if phase == .background { persist() }
         }
@@ -365,6 +365,12 @@ struct Editor: View {
         ) {
             Button(tr("好")) {}
         }
+    }
+
+    private func closePreview() {
+        guard !saving, !deleted else { return }
+        watermarkTextFocused = false
+        if persist() { dismiss() }
     }
 
     private func previewAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -784,6 +790,7 @@ private struct EditorToolRow: View {
                 .background((colorScheme == .dark ? Color.saveFill.opacity(0.45) : Color.actionFill).opacity(selected ? 1 : 0),
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+        .accessibilityLabel(tr(item.rawValue))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(selected ? tr("收起选项，恢复滚动") : tr("展开选项"))
         .accessibilityIdentifier(item == .frame ? "frameTool" : item == .watermark ? "watermarkTool" : item.rawValue)
@@ -791,17 +798,42 @@ private struct EditorToolRow: View {
 }
 
 @MainActor
-private func toolLabel(_ title: String, symbol: String, minWidth: CGFloat = 44) -> some View {
+private func toolLabel(_ title: String, symbol: String?, minWidth: CGFloat = 44) -> some View {
     VStack(spacing: 2.5) {
-        Image(systemName: symbol)
-            .resizable().scaledToFit()
-            .fontWeight(.medium)
-            .frame(width: 21, height: 21)
+        if let symbol {
+            Image(systemName: symbol)
+                .resizable().scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: 21, height: 21)
+        } else {
+            WatermarkGlyph()
+                .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                .frame(width: 21, height: 21)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(title))
+                .accessibilityAddTraits(.isImage)
+                .accessibilityIdentifier("watermarkGlyph")
+        }
         Text(title).font(.caption.weight(.medium)).fixedSize()
     }
     .padding(.vertical, 6)
     .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 54)
     .contentShape(Rectangle())
+}
+
+// D: a rounded picture outline with three diagonal watermark strokes.
+private struct WatermarkGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRoundedRect(in: CGRect(x: 1.65, y: 2.65, width: 17.7, height: 15.7),
+                            cornerSize: CGSize(width: 3, height: 3))
+        for line in [(5.8, 10.8, 12.1, 7.0), (6.7, 13.7, 14.5, 9.0), (9.1, 15.0, 15.1, 11.4)] {
+            path.move(to: CGPoint(x: line.0, y: line.1))
+            path.addLine(to: CGPoint(x: line.2, y: line.3))
+        }
+        return path.applying(CGAffineTransform(scaleX: rect.width / 21, y: rect.height / 21)
+            .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
+    }
 }
 
 private struct FrameOptions: View {
@@ -1024,6 +1056,7 @@ private struct WatermarkOptions: View {
             inkButton(.white)
             inkButton(.black)
             inkButton(.mint)
+            inkButton(.red)
             ColorPicker(tr("自定义水印颜色"), selection: Binding<CGColor>(
                 get: { (watermark?.textColor ?? Watermark.Ink.teal.color).cgColor },
                 set: { if let rgb = Watermark.RGB($0) { watermark?.customColor = rgb } }
