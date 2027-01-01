@@ -155,126 +155,126 @@ struct Editor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if case .recording = item.state.kind, screenCaptured {
-                    Label(tr("采集已完成。如仍在录屏，请点顶部红色标记结束。"), systemImage: "record.circle")
-                        .font(.subheadline)
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(.thinMaterial)
-                }
-                if working && result == nil {
-                    Spacer()
-                    if let data = item.state.thumbnail, let thumbnail = UIImage(data: data) {
-                        Image(uiImage: thumbnail).resizable().scaledToFit()
-                            .frame(maxWidth: 120, maxHeight: 150)
-                            .accessibilityHidden(true)
-                        ProgressView(tr("正在载入长图…")).padding(.top, 12)
-                    } else {
-                        ProgressView(tr("正在拼接画面…"))
-                    }
-                    Spacer()
-                } else if let failed {
-                    ContentUnavailableView {
-                        Label(tr("无法完成拼接"), systemImage: "rectangle.on.rectangle.slash")
-                    } description: {
-                        Text(failed)
-                    } actions: {
-                        Button(tr("重试")) { Task { await render() } }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Color.primaryFill)
-                            .foregroundStyle(Color.primaryInk)
-                            .buttonBorderShape(.capsule)
-                            .controlSize(.large)
-                            .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
-                    }
-                } else if let result {
-                    ScrollViewReader { reader in
-                        Group {
-                            if showingDecoration, let decoratedPreview {
-                                framePreview(decoratedPreview)
-                            } else {
-                                preview(result)
-                            }
-                        }
-                            .clipped()
-                            .overlay { Rectangle().strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
-                            .overlay {
-                                if working {
-                                    HStack(spacing: 10) {
-                                        ProgressView()
-                                        Text(tr("正在更新预览…")).font(.subheadline.weight(.medium))
-                                    }
-                                    .padding(.horizontal, 18).padding(.vertical, 12)
-                                    .background(.regularMaterial, in: Capsule())
-                                    .allowsHitTesting(false)
-                                }
-                            }
-                            .padding(.horizontal, 14).padding(.top, 8)
-                            .background(Color.page)
-                        if let strip, strip.duplicates > 0 {
-                            Text(String(format: tr("已移除 %lld 张重复截图。"), strip.duplicates)).font(.caption).foregroundStyle(Color.detailInk)
-                        }
-                        if strip != nil, skipped > 0, manualCuts == nil {
-                            Text(String(format: tr("有 %lld 处未识别重叠，可点「接缝」手动调整。"), skipped))
-                                .font(.caption).foregroundStyle(Color.detailInk)
-                        } else if !showingDecoration, !reviewRows.isEmpty, tool == nil || tool == .clean {
-                            Button {
-                                let row = reviewRows[reviewIndex]
-                                withAnimation(reduceMotion ? nil : .easeInOut) {
-                                    reader.scrollTo(row, anchor: .center)
-                                }
-                                reviewIndex = (reviewIndex + 1) % reviewRows.count
-                            } label: {
-                                Label(tr("部分内容可能缺失，请检查长图"), systemImage: "exclamationmark.triangle")
-                                Text(reviewRows.count > 1 ? String(format: tr("定位 %lld/%lld"), reviewIndex + 1, reviewRows.count) : tr("定位"))
-                                    .bold()
-                            }
-                            .font(.caption).padding(.vertical, 8)
-                        }
-                    }
-                    Divider()
-                        .overlay(colorScheme == .dark ? Color.white.opacity(0.26) : Color.clear)
-                    controls(result)
-                        .background(colorScheme == .dark ? Color.panel : Color.clear)
-                        .disabled(working || saving)
-                }
+        VStack(spacing: 0) {
+            if case .recording = item.state.kind, screenCaptured {
+                Label(tr("采集已完成。如仍在录屏，请点顶部红色标记结束。"), systemImage: "record.circle")
+                    .font(.subheadline)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(.thinMaterial)
             }
-            .background(Color.screen)
-            .navigationTitle(tr("长图预览")).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("关闭"), action: closePreview)
-                        .tint(Color.dismissInk)
-                        .disabled(saving)
+            if working && result == nil {
+                Spacer()
+                if let data = item.state.thumbnail, let thumbnail = UIImage(data: data) {
+                    Image(uiImage: thumbnail).resizable().scaledToFit()
+                        .frame(maxWidth: 120, maxHeight: 150)
+                        .accessibilityHidden(true)
+                    ProgressView(tr("正在载入长图…")).padding(.top, 12)
+                } else {
+                    ProgressView(tr("正在拼接画面…"))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 0) {
-                        if let result {
-                            if zoom > 1 && tool != .crop {
-                                previewAction(tr("适宽"), symbol: "arrow.left.and.right") { zoom = 1 }
-                            }
-                            previewAction(tr("复制"), symbol: copied ? "checkmark.circle.fill" : "doc.on.doc") {
-                                guard let data = export(result).pngData() else {
-                                    message = tr("图片编码失败")
-                                    return
-                                }
-                                UIPasteboard.general.setData(data, forPasteboardType: "public.png")
-                                copyCount += 1
-                                copied = true
-                                UIAccessibility.post(notification: .announcement, argument: tr("已复制图片"))
-                            }
-                            .disabled(working)
-                            previewAction(tr("分享"), symbol: "square.and.arrow.up") { prepareShare(result) }
-                                .disabled(working)
+                Spacer()
+            } else if let failed {
+                ContentUnavailableView {
+                    Label(tr("无法完成拼接"), systemImage: "rectangle.on.rectangle.slash")
+                } description: {
+                    Text(failed)
+                } actions: {
+                    Button(tr("重试")) { Task { await render() } }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color.primaryFill)
+                        .foregroundStyle(Color.primaryInk)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
+                }
+            } else if let result {
+                ScrollViewReader { reader in
+                    Group {
+                        if showingDecoration, let decoratedPreview {
+                            framePreview(decoratedPreview)
+                        } else {
+                            preview(result)
                         }
-                        previewAction(tr("删除"), symbol: "trash") { confirmDelete = true }
-                            .accessibilityIdentifier("deletePreview")
-                            .disabled(working || saving || deleted)
                     }
-                    .buttonStyle(.plain)
+                        .clipped()
+                        .overlay { Rectangle().strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                        .overlay {
+                            if working {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text(tr("正在更新预览…")).font(.subheadline.weight(.medium))
+                                }
+                                .padding(.horizontal, 18).padding(.vertical, 12)
+                                .background(.regularMaterial, in: Capsule())
+                                .allowsHitTesting(false)
+                            }
+                        }
+                        .padding(.horizontal, 14).padding(.top, 8)
+                        .background(Color.page)
+                    if let strip, strip.duplicates > 0 {
+                        Text(String(format: tr("已移除 %lld 张重复截图。"), strip.duplicates)).font(.caption).foregroundStyle(Color.detailInk)
+                    }
+                    if strip != nil, skipped > 0, manualCuts == nil {
+                        Text(String(format: tr("有 %lld 处未识别重叠，可点「接缝」手动调整。"), skipped))
+                            .font(.caption).foregroundStyle(Color.detailInk)
+                    } else if !showingDecoration, !reviewRows.isEmpty, tool == nil || tool == .clean {
+                        Button {
+                            let row = reviewRows[reviewIndex]
+                            withAnimation(reduceMotion ? nil : .easeInOut) {
+                                reader.scrollTo(row, anchor: .center)
+                            }
+                            reviewIndex = (reviewIndex + 1) % reviewRows.count
+                        } label: {
+                            Label(tr("部分内容可能缺失，请检查长图"), systemImage: "exclamationmark.triangle")
+                            Text(reviewRows.count > 1 ? String(format: tr("定位 %lld/%lld"), reviewIndex + 1, reviewRows.count) : tr("定位"))
+                                .bold()
+                        }
+                        .font(.caption).padding(.vertical, 8)
+                    }
                 }
+                Divider()
+                    .overlay(colorScheme == .dark ? Color.white.opacity(0.26) : Color.clear)
+                controls(result)
+                    .background(colorScheme == .dark ? Color.panel : Color.clear)
+                    .disabled(working || saving)
+            }
+        }
+        .background(Color.screen)
+        .navigationTitle(tr("长图预览")).navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(tr("关闭"), action: closePreview)
+                    .tint(Color.dismissInk)
+                    .disabled(saving)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 0) {
+                    if let result {
+                        if zoom > 1 && tool != .crop {
+                            previewAction(tr("适宽"), symbol: "arrow.left.and.right") { zoom = 1 }
+                        }
+                        previewAction(tr("复制"), symbol: copied ? "checkmark.circle.fill" : "doc.on.doc") {
+                            guard let data = export(result).pngData() else {
+                                message = tr("图片编码失败")
+                                return
+                            }
+                            UIPasteboard.general.setData(data, forPasteboardType: "public.png")
+                            copyCount += 1
+                            copied = true
+                            UIAccessibility.post(notification: .announcement, argument: tr("已复制图片"))
+                        }
+                        .disabled(working)
+                        previewAction(tr("分享"), symbol: "square.and.arrow.up") { prepareShare(result) }
+                            .disabled(working)
+                    }
+                    previewAction(tr("删除"), symbol: "trash") { confirmDelete = true }
+                        .accessibilityIdentifier("deletePreview")
+                        .disabled(working || saving || deleted)
+                }
+                .buttonStyle(.plain)
             }
         }
         .tint(.flatAction)
@@ -312,13 +312,11 @@ struct Editor: View {
                 export(result, preview: true)
             } else { nil }
         }
-        .interactiveDismissDisabled()
-        .edgeSwipeClose(enabled: !saving && !deleted && !joining && share == nil && !confirmDelete && !showReminder && message == nil,
-                        action: closePreview)
+        .nativePageBack(enabled: canClose, prepare: prepareClose)
         .onChange(of: phase) {
             if phase == .background { persist() }
         }
-        .fullScreenCover(isPresented: $joining) {
+        .navigationDestination(isPresented: $joining) {
             if let strip {
                 JoinEditor(
                     strip: strip, cuts: manualCuts ?? strip.automatic,
@@ -367,10 +365,20 @@ struct Editor: View {
         }
     }
 
-    private func closePreview() {
-        guard !saving, !deleted else { return }
+    private var canClose: Bool {
+        !saving && !deleted && !joining && share == nil && !confirmDelete && !showReminder && message == nil
+    }
+
+    // Run the same persistence check for the button and the native interactive
+    // pop. A cancelled gesture leaves the editor in place with its edits saved.
+    private func prepareClose() -> Bool {
+        guard canClose else { return false }
         watermarkTextFocused = false
-        if persist() { dismiss() }
+        return persist()
+    }
+
+    private func closePreview() {
+        if prepareClose() { dismiss() }
     }
 
     private func previewAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {

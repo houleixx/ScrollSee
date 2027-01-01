@@ -258,94 +258,93 @@ struct WebCapture: View {
     @FocusState private var editing: Bool
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Button { browser.back() } label: { Image(systemName: "chevron.left") }
-                        .disabled(!browser.canGoBack)
-                        .accessibilityLabel(tr("返回上一页"))
-                    TextField(tr("输入或粘贴网址"), text: $browser.address)
-                        .textContentType(.URL).keyboardType(.URL)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .submitLabel(.go).focused($editing)
-                        .onSubmit { open() }
-                    if browser.loaded && !editing {
-                        Button { browser.reload() } label: { Image(systemName: "arrow.clockwise") }
-                            .accessibilityLabel(tr("刷新网页"))
-                    } else {
-                        Button(tr("打开")) { open() }
-                            .disabled(browser.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                .padding(12)
-                .background {
-                    if scheme == .dark { Color.panel } else { Rectangle().fill(.regularMaterial) }
-                }
-                .disabled(captureTask != nil)
-
-                ZStack(alignment: .top) {
-                    WebPageView(webView: browser.webView)
-                        .allowsHitTesting(captureTask == nil)
-                    if browser.loading { ProgressView().padding(16) }
-                    if !browser.loaded && !browser.loading && browser.webView.url == nil {
-                        ContentUnavailableView(tr("网页整页截图"), systemImage: "globe",
-                            description: Text(tr("输入网址，或从浏览器分享至 ScrollSee。")))
-                            .background(Color.page)
-                    }
-                }
-                Divider()
-                // Both footer states reserve the same space. Changing the
-                // viewport while the capture is running invalidates tile coordinates.
-                ZStack {
-                    Button {
-                        editing = false
-                        captureTask = Task {
-                            defer { captureTask = nil }
-                            do {
-                                let data = try await browser.capture()
-                                try Task.checkCancellation()
-                                let item = try await Recent.store(.webPage(data))
-                                onCapture(item)
-                            } catch is CancellationError {
-                            } catch { browser.error = error.localizedDescription }
-                        }
-                    } label: {
-                        Label(tr("截取整页"), systemImage: "camera.viewfinder")
-                            .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                    }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                        .tint(Color.primaryFill)
-                        .foregroundStyle(Color.primaryInk)
-                        .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
-                        .disabled(!browser.loaded || browser.loading || captureTask != nil)
-                        .padding(14)
-                        .opacity(browser.progress == nil ? 1 : 0)
-                        .allowsHitTesting(browser.progress == nil)
-                        .accessibilityHidden(browser.progress != nil)
-                    VStack(spacing: 6) {
-                        ProgressView(value: browser.progress ?? 0)
-                        HStack {
-                            Text(browser.stage.isEmpty ? tr("正在加载整页") : browser.stage)
-                                .font(.subheadline).lineLimit(1)
-                            Spacer()
-                            Button(tr("取消")) { captureTask?.cancel() }.tint(.dismissInk)
-                        }
-                    }.padding(14)
-                        .opacity(browser.progress == nil ? 0 : 1)
-                        .allowsHitTesting(browser.progress != nil)
-                        .accessibilityHidden(browser.progress == nil)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { browser.back() } label: { Image(systemName: "chevron.left") }
+                    .disabled(!browser.canGoBack)
+                    .accessibilityLabel(tr("返回上一页"))
+                TextField(tr("输入或粘贴网址"), text: $browser.address)
+                    .textContentType(.URL).keyboardType(.URL)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.go).focused($editing)
+                    .onSubmit { open() }
+                if browser.loaded && !editing {
+                    Button { browser.reload() } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel(tr("刷新网页"))
+                } else {
+                    Button(tr("打开")) { open() }
+                        .disabled(browser.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .background(Color.screen)
-            .navigationTitle(tr("网页截图")).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("关闭")) { dismiss() }.tint(.dismissInk).disabled(captureTask != nil)
+            .padding(12)
+            .background {
+                if scheme == .dark { Color.panel } else { Rectangle().fill(.regularMaterial) }
+            }
+            .disabled(captureTask != nil)
+
+            ZStack(alignment: .top) {
+                WebPageView(webView: browser.webView)
+                    .allowsHitTesting(captureTask == nil)
+                if browser.loading { ProgressView().padding(16) }
+                if !browser.loaded && !browser.loading && browser.webView.url == nil {
+                    ContentUnavailableView(tr("网页整页截图"), systemImage: "globe",
+                        description: Text(tr("输入网址，或从浏览器分享至 ScrollSee。")))
+                        .background(Color.page)
                 }
+            }
+            Divider()
+            // Both footer states reserve the same space. Changing the
+            // viewport while the capture is running invalidates tile coordinates.
+            ZStack {
+                Button {
+                    editing = false
+                    captureTask = Task {
+                        defer { captureTask = nil }
+                        do {
+                            let data = try await browser.capture()
+                            try Task.checkCancellation()
+                            let item = try await Recent.store(.webPage(data))
+                            onCapture(item)
+                        } catch is CancellationError {
+                        } catch { browser.error = error.localizedDescription }
+                    }
+                } label: {
+                    Label(tr("截取整页"), systemImage: "camera.viewfinder")
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .tint(Color.primaryFill)
+                    .foregroundStyle(Color.primaryInk)
+                    .overlay(Capsule().strokeBorder(Color.buttonEdge, lineWidth: 1))
+                    .disabled(!browser.loaded || browser.loading || captureTask != nil)
+                    .padding(14)
+                    .opacity(browser.progress == nil ? 1 : 0)
+                    .allowsHitTesting(browser.progress == nil)
+                    .accessibilityHidden(browser.progress != nil)
+                VStack(spacing: 6) {
+                    ProgressView(value: browser.progress ?? 0)
+                    HStack {
+                        Text(browser.stage.isEmpty ? tr("正在加载整页") : browser.stage)
+                            .font(.subheadline).lineLimit(1)
+                        Spacer()
+                        Button(tr("取消")) { captureTask?.cancel() }.tint(.dismissInk)
+                    }
+                }.padding(14)
+                    .opacity(browser.progress == nil ? 0 : 1)
+                    .allowsHitTesting(browser.progress != nil)
+                    .accessibilityHidden(browser.progress == nil)
+            }
+        }
+        .background(Color.screen)
+        .navigationTitle(tr("网页截图")).navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(tr("关闭")) { dismiss() }.tint(.dismissInk).disabled(captureTask != nil)
             }
         }
         .tint(.flatAction)
-        .interactiveDismissDisabled(captureTask != nil)
-        .edgeSwipeClose(enabled: captureTask == nil) { dismiss() }
+        .nativePageBack(enabled: captureTask == nil && browser.error == nil)
         .onDisappear { captureTask?.cancel() }
         .task {
             if let initialURL, browser.address.isEmpty {

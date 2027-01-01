@@ -6,7 +6,11 @@ struct Home: View {
     @ObservedObject var notifications: CaptureNotifications
     @Binding var appearance: AppAppearance
     @AppStorage(AppLanguage.key, store: AppLanguage.defaults) private var language: AppLanguage = .system
-    @State private var settings = false
+    private enum Page: Hashable { case settings, tutorial, web, editor }
+    @State private var pages: [Page] = []
+    private var settings: Bool { pages.last == .settings }
+    private var tutorial: Bool { pages.last == .tutorial }
+    private var showWeb: Bool { pages.last == .web }
     @Environment(\.scenePhase) private var phase
     @State private var selection = [PhotosPickerItem]()
     @State private var pendingPhotos = [Data]()
@@ -30,16 +34,13 @@ struct Home: View {
     @State private var error: String?
     @State private var showNotificationButton = false
     @State private var recording = false
-    @State private var tutorial = false
     @State private var shareGuide = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var showWeb = false
     @State private var sharedWebURL: URL?
-    @State private var webResult: Recent?
     @AppStorage("lastOpenedRecording") private var lastOpenedRecording = 0.0
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $pages) {
             List {
                 Group {
                     VStack(alignment: .leading, spacing: 20) {
@@ -54,7 +55,7 @@ struct Home: View {
                         Text(tr("截图工具")).font(.headline).padding(.bottom, -8)
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 10) {
-                            Button { showWeb = true } label: {
+                            Button { pages = [.web] } label: {
                                 row("globe", tr("网页截图"), tr("输入网址或从浏览器分享"))
                             }.accessibilityIdentifier("webCapture")
                             PhotosPicker(
@@ -110,8 +111,25 @@ struct Home: View {
             .listRowSpacing(0)
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $settings) {
-                SettingsView(language: $language, appearance: $appearance)
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .settings:
+                    SettingsView(language: $language, appearance: $appearance)
+                case .tutorial:
+                    Tutorial { pages = [] }
+                        .toolbar(.hidden, for: .navigationBar)
+                        .nativePageBack()
+                case .web:
+                    WebCapture(initialURL: sharedWebURL) { item in
+                        // Replace the web page with its result, preserving the
+                        // existing behavior: closing the preview returns home.
+                        open(item)
+                    }
+                case .editor:
+                    if let current {
+                        Editor(item: current, newRecording: openedAutomatically)
+                    }
+                }
             }
             .disabled(loading)
             .overlay {
@@ -199,8 +217,13 @@ struct Home: View {
         .onChange(of: notifications.requestedCapture) {
             if phase == .active, !settings, notifications.requestedCapture != nil { refresh() }
         }
-        .onChange(of: settings) {
-            if !settings { refresh() }
+        .onChange(of: pages) { old, new in
+            if old.contains(.web), !new.contains(.web) { sharedWebURL = nil }
+            if old.contains(.editor), !new.contains(.editor) {
+                current = nil
+                folders = []
+            }
+            if new.isEmpty { refresh() }
         }
         .sheet(item: $originalShare, onDismiss: {
             if let folder = originalShareFolder { try? FileManager.default.removeItem(at: folder) }
@@ -211,21 +234,6 @@ struct Home: View {
         }
         .sheet(isPresented: $shareGuide, onDismiss: refresh) {
             WebShareGuide()
-        }
-        .fullScreenCover(isPresented: $tutorial, onDismiss: refresh) {
-            Tutorial(allowsEdgeDismiss: true) { tutorial = false }
-        }
-        .fullScreenCover(isPresented: $showWeb, onDismiss: {
-            sharedWebURL = nil
-            if let item = webResult {
-                webResult = nil
-                open(item)
-            } else { refresh() }
-        }) {
-            WebCapture(initialURL: sharedWebURL) { item in
-                webResult = item
-                showWeb = false
-            }
         }
         .onChange(of: selection) {
             if !selection.isEmpty { importPhotos() }
@@ -238,12 +246,6 @@ struct Home: View {
                 }
                 return .movie(movie.url)
             }
-        }
-        .fullScreenCover(item: $current, onDismiss: {
-            folders = []
-            refresh()
-        }) { item in
-            Editor(item: item, newRecording: openedAutomatically)
         }
         .alert(tr("删除这张截图？"), isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
@@ -316,7 +318,7 @@ struct Home: View {
 
     private var tutorialAction: some View {
         Button {
-            tutorial = true
+            pages = [.tutorial]
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "questionmark.circle").font(.title3)
@@ -346,7 +348,7 @@ struct Home: View {
     }
 
     private var settingsAction: some View {
-        Button { settings = true } label: {
+        Button { pages = [.settings] } label: {
             Image(systemName: "gearshape")
                 .font(.headline)
                 .frame(width: 44, height: 44)
@@ -357,7 +359,7 @@ struct Home: View {
     }
 
     private var controlCenterHelp: some View {
-        Button { tutorial = true } label: {
+        Button { pages = [.tutorial] } label: {
             Label(tr("控制中心教程"), systemImage: "record.circle")
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
@@ -459,6 +461,7 @@ struct Home: View {
         }
         openedAutomatically = automatically
         current = item
+        pages = [.editor]
     }
 
     private func openNotificationSettings() async {
@@ -526,7 +529,7 @@ struct Home: View {
             folders = urls
             recent = urls.compactMap { try? Recent.read($0) }.sorted { $0.state.created > $1.state.created }
         }
-        guard !tutorial, !shareGuide, !showWeb, !loading, originalShare == nil, !chooseDirection, deleting == nil else { return }
+        guard !settings, !tutorial, !shareGuide, !showWeb, !loading, originalShare == nil, !chooseDirection, deleting == nil else { return }
         if let id = notifications.requestedCapture {
             let requested = recent.first { $0.id.deletingPathExtension().lastPathComponent + ".pending" == id }
             if let current {
@@ -545,7 +548,7 @@ struct Home: View {
         if phase == .active, !recording, current == nil, error == nil,
            let root = Inbox.root, let url = WebLinkInbox.take(in: root) {
             sharedWebURL = url
-            showWeb = true
+            pages = [.web]
             return
         }
         if !recording, current == nil,

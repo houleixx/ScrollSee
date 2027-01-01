@@ -25,62 +25,63 @@ struct JoinEditor: View {
     @State private var failed = false
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                HStack {
-                    Button(tr("上一处")) { index -= 1 }.disabled(index == 0)
-                    Spacer()
-                    Text(String(format: tr("接缝 %lld / %lld"), index + 1, cuts.count - 1)).monospacedDigit()
-                    Spacer()
-                    Button(tr("下一处")) { index += 1 }.disabled(index + 2 == cuts.count)
-                }.padding(.horizontal)
-                if strip.needsReview(at: index, cuts: cuts) {
-                    Label(tr("未确认重叠，已保留两张原图"), systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(Color.detailInk)
+        VStack(spacing: 12) {
+            HStack {
+                Button(tr("上一处")) { index -= 1 }.disabled(index == 0)
+                Spacer()
+                Text(String(format: tr("接缝 %lld / %lld"), index + 1, cuts.count - 1)).monospacedDigit()
+                Spacer()
+                Button(tr("下一处")) { index += 1 }.disabled(index + 2 == cuts.count)
+            }.padding(.horizontal)
+            if strip.needsReview(at: index, cuts: cuts) {
+                Label(tr("未确认重叠，已保留两张原图"), systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(Color.detailInk)
+            }
+            GeometryReader { proxy in
+                let vertical = strip.vertical
+                let layout =
+                    vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                let size = proxy.size
+                let cross = vertical ? size.width : size.height
+                let side = vertical ? strip.images[0].width : strip.images[0].height
+                layout {
+                    forSide(index, first: true, scale: cross / CGFloat(side))
+                    forSide(index + 1, first: false, scale: cross / CGFloat(side))
                 }
-                GeometryReader { proxy in
-                    let vertical = strip.vertical
-                    let layout =
-                        vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-                    let size = proxy.size
-                    let cross = vertical ? size.width : size.height
-                    let side = vertical ? strip.images[0].width : strip.images[0].height
-                    layout {
-                        forSide(index, first: true, scale: cross / CGFloat(side))
-                        forSide(index + 1, first: false, scale: cross / CGFloat(side))
-                    }
-                    .id(index)
-                    .overlay {
-                        Rectangle().fill(Color.lagoon)
-                            .frame(width: vertical ? size.width : 2, height: vertical ? 2 : size.height)
-                            .allowsHitTesting(false)
-                    }
-                }.background(Color.page)
-                Text(strip.vertical ? tr("分别上下拖动两张图，让内容在绿线处衔接") : tr("分别左右拖动两张图，让内容在绿线处衔接"))
-                    .font(.subheadline).foregroundStyle(Color.detailInk)
-                Button(tr("重置全部接缝")) { cuts = strip.automatic }
-                    .frame(minHeight: 44).disabled(cuts == strip.automatic)
-            }
-            .background(Color.screen)
-            .navigationTitle(tr("调整拼接")).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("取消")) { dismiss() }.tint(.dismissInk) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("完成")) {
-                        if cuts == original { dismiss() } else if hasEdits { confirm = true } else { finish() }
-                    }
+                .id(index)
+                .overlay {
+                    Rectangle().fill(Color.lagoon)
+                        .frame(width: vertical ? size.width : 2, height: vertical ? 2 : size.height)
+                        .allowsHitTesting(false)
+                }
+            }.background(Color.page)
+            Text(strip.vertical ? tr("分别上下拖动两张图，让内容在绿线处衔接") : tr("分别左右拖动两张图，让内容在绿线处衔接"))
+                .font(.subheadline).foregroundStyle(Color.detailInk)
+            Button(tr("重置全部接缝")) { cuts = strip.automatic }
+                .frame(minHeight: 44).disabled(cuts == strip.automatic)
+        }
+        .background(Color.screen)
+        .navigationTitle(tr("调整拼接")).navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { Button(tr("取消")) { dismiss() }.tint(.dismissInk) }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(tr("完成")) {
+                    if cuts == original { dismiss() } else if hasEdits { confirm = true } else { finish() }
                 }
             }
-            .disabled(busy)
-            .overlay { if busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
-            .confirmationDialog(
-                tr("调整接缝会改变图片位置，并清除现有裁剪和标记。"), isPresented: $confirm, titleVisibility: .visible
-            ) {
-                Button(tr("清除编辑并应用"), role: .destructive) { finish() }
-            }
-            .alert(tr("无法合成，请调整接缝后重试"), isPresented: $failed) { Button(tr("好")) {} }
-        }.tint(.flatAction)
-        .edgeSwipeClose(enabled: !busy && !confirm && !failed) { dismiss() }
+        }
+        .disabled(busy)
+        .overlay { if busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
+        .confirmationDialog(
+            tr("调整接缝会改变图片位置，并清除现有裁剪和标记。"), isPresented: $confirm, titleVisibility: .visible
+        ) {
+            Button(tr("清除编辑并应用"), role: .destructive) { finish() }
+        }
+        .alert(tr("无法合成，请调整接缝后重试"), isPresented: $failed) { Button(tr("好")) {} }
+        .tint(.flatAction)
+        .nativePageBack(enabled: !busy && !confirm && !failed)
     }
 
     private func forSide(_ i: Int, first: Bool, scale: CGFloat) -> some View {
@@ -143,16 +144,27 @@ private struct JoinSide: View {
                 )
                 .padding(10)
         }
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(coordinateSpace: .global)
-                .onChanged { drag in
-                    if origin == nil { origin = edge }
-                    let movement = vertical ? drag.translation.height : drag.translation.width
-                    move((origin ?? edge) - Int((movement / scale).rounded()))
-                }
-                .onEnded { _ in origin = nil }
-        )
+        // Leave the screen's leading edge available to the real UIKit
+        // navigation pan. A drag that starts on the seam image outside this
+        // small strip still adjusts the same edge, including moving into it.
+        .overlay {
+            GeometryReader { region in
+                let inset = min(region.size.width,
+                                max(0, 20 - region.frame(in: .global).minX))
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(coordinateSpace: .global)
+                            .onChanged { drag in
+                                if origin == nil { origin = edge }
+                                let movement = vertical ? drag.translation.height : drag.translation.width
+                                move((origin ?? edge) - Int((movement / scale).rounded()))
+                            }
+                            .onEnded { _ in origin = nil }
+                    )
+                    .padding(.leading, inset)
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(vertical ? (first ? tr("上图底边") : tr("下图顶边")) : (first ? tr("左图右边") : tr("右图左边")))
         .accessibilityValue(String(format: tr("%lld 像素"), edge))
