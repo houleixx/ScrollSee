@@ -488,7 +488,7 @@ struct Home: View {
     private func refresh() {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-recentFixture") {
-            if let url = recent.first?.id, let item = try? Recent.read(url) { recent = [item] }
+            recent = recent.compactMap { try? Recent.read($0.id) }
             return
         }
         #endif
