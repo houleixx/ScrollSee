@@ -345,6 +345,7 @@ struct WebCapture: View {
         }
         .tint(.flatAction)
         .interactiveDismissDisabled(captureTask != nil)
+        .edgeSwipeClose(enabled: captureTask == nil) { dismiss() }
         .onDisappear { captureTask?.cancel() }
         .task {
             if let initialURL, browser.address.isEmpty {
