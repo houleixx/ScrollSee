@@ -65,6 +65,31 @@ enum AppAppearance: String, CaseIterable {
     }
 }
 
+// Only the narrow leading edge is reserved. Horizontal drags elsewhere
+// still belong to the preview, web content, page tabs or editing handles.
+extension View {
+    func edgeSwipeClose(enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        overlay(alignment: .leading) {
+            if enabled {
+                Color.clear
+                    .frame(width: 16)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 18, coordinateSpace: .global)
+                            .onEnded { value in
+                                let dx = value.translation.width
+                                let dy = abs(value.translation.height)
+                                guard dx >= 70, dx > dy * 1.7 else { return }
+                                action()
+                            }
+                    )
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 @main
 struct ScrollSee: App {
     @UIApplicationDelegateAdaptor(CaptureNotifications.self) private var notifications
