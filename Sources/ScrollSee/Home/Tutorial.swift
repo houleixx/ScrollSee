@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Tutorial: View {
     @Environment(\.colorScheme) private var scheme
+    var allowsEdgeDismiss = false
     let finish: () -> Void
     @State private var page = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -96,6 +97,7 @@ struct Tutorial: View {
         }
         .padding(.horizontal, 22).padding(.vertical, 12)
         .background(Color.page).tint(.flatAction)
+        .edgeSwipeClose(enabled: allowsEdgeDismiss, action: finish)
     }
 
     private func change(_ amount: Int) {
@@ -186,6 +188,7 @@ struct WebShareGuide: View {
             }
         }
         .tint(.flatAction)
+        .edgeSwipeClose { dismiss() }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
