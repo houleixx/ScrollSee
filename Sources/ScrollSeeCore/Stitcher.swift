@@ -22,6 +22,10 @@ struct Stitcher {
     private var canvas = [UInt32]()
     // Document-coordinate pixels still covered by a confirmed stationary control.
     private var coveredDot = Set<Int>()
+    // Matched frames below the splice threshold are still useful for restoring
+    // pixels. Retain only their narrow edge bands, not full screen images.
+    private var dotSamples = [DotSample]()
+    private static let dotSampleBudget = 8 * 1024 * 1024
     private(set) var matches = 0
     private(set) var skipped = 0
     private var consecutiveMisses = 0
@@ -37,6 +41,65 @@ struct Stitcher {
     init(_ cleanup: Cleanup = Cleanup(), fixedDot: CGRect? = nil) {
         self.cleanup = cleanup
         self.fixedDot = fixedDot
+    }
+
+
+    private struct DotSample {
+        let origin: Int
+        let x: Int
+        let width: Int
+        let start: Int
+        let end: Int
+        let pixels: [UInt32]
+        let masks: [CGRect]
+
+        func pixel(x column: Int, documentRow: Int) -> UInt32? {
+            let row = documentRow - origin
+            guard row >= start, row < end, column >= x, column < x + width,
+                  !masks.contains(where: { $0.contains(CGPoint(x: column, y: row)) })
+            else { return nil }
+            return pixels[(row - start) * width + column - x]
+        }
+    }
+
+    private mutating func recoverDot(from sample: DotSample, width: Int) {
+        // Only overwrite pixels still marked as obscured. Valid original pixels
+        // and already restored detail are never replaced by this pass.
+        for index in coveredDot {
+            guard index >= 0, index < canvas.count,
+                  let pixel = sample.pixel(x: index % width, documentRow: index / width)
+            else { continue }
+            canvas[index] = pixel
+            coveredDot.remove(index)
+        }
+    }
+
+    private mutating func rememberDotSample(_ frame: Frame, origin: Int) {
+        guard cleanup.dot, let fixedDot, origin >= 0,
+              !dotSamples.contains(where: { $0.origin == origin }) else { return }
+        let w = frame.width, h = frame.height
+        let x = max(0, Int(fixedDot.minX)), endX = min(w, Int(fixedDot.maxX))
+        let start = h / 7, end = h - h / 7
+        guard endX > x, end > start else { return }
+        let width = endX - x, count = width * (end - start)
+        guard count <= Self.dotSampleBudget / MemoryLayout<UInt32>.stride else { return }
+        var pixels = [UInt32]()
+        pixels.reserveCapacity(count)
+        for y in start..<end {
+            let first = y * w + x
+            pixels.append(contentsOf: frame.pixels[first..<(first + width)])
+        }
+        let sample = DotSample(origin: origin, x: x, width: width, start: start, end: end,
+                               pixels: pixels, masks: frame.overlays(cleanup, fixedDot: fixedDot))
+        recoverDot(from: sample, width: w)
+        // Bound memory even during long recordings and slow scrolling. Frames at
+        // the same document position are redundant and don't displace useful ones.
+        while !dotSamples.isEmpty &&
+            (dotSamples.count >= 12 ||
+             dotSamples.reduce(count, { $0 + $1.pixels.count }) > Self.dotSampleBudget / MemoryLayout<UInt32>.stride) {
+            dotSamples.removeFirst()
+        }
+        dotSamples.append(sample)
     }
 
     struct Match {
@@ -222,7 +285,11 @@ struct Stitcher {
             }
             // A short, verified reverse step at the bottom adds no new rows.
             if matches > 0, h == old.height,
-               let reverse = Self.offset(frame, old, next, signature), reverse.dy <= h / 12 { return }
+               let reverse = Self.offset(frame, old, next, signature), reverse.dy <= h / 12 {
+                // A backward frame is aligned but must not append or truncate rows.
+                rememberDotSample(frame, origin: canvas.count / w - old.height - reverse.dy)
+                return
+            }
             skipped += 1
             consecutiveMisses += 1
             return
@@ -239,11 +306,16 @@ struct Stitcher {
         if !flushingPending { consecutiveMisses = 0 }
         let dy = match.dy
         let added = dy + h - old.height
-        guard added > 0, dy >= minimumShift || h != old.height else { return }
+        let base = canvas.count / w - old.height
+        guard added > 0, dy >= minimumShift || h != old.height else {
+            // The expensive overlap match has already succeeded. Reuse its exact
+            // displacement without making another match or altering splice geometry.
+            if dy > 0, h == old.height { rememberDotSample(incoming, origin: base + dy) }
+            return
+        }
         guard canvas.count + added * w <= min(14_000_000, 16000 * w) else { throw StitchError.limit }
         let newMasks = frame.overlays(cleanup, fixedDot: fixedDot)
         if cleanup.bar { frame.cleanScrollTrack() }
-        let base = canvas.count / w - old.height
         guard var seam = match.seam(old, frame) else { throw StitchError.overlap }
         // A small final drift can put two copies of the button over one
         // another. Keep the already repaired canvas through the second copy.
@@ -303,6 +375,18 @@ struct Stitcher {
                     }
                 }
             }
+        }
+        if cleanup.dot, let fixedDot {
+            // Earlier matched but uncommitted frames can expose different portions
+            // of the new dot. Try the closest positions first and stop when clean.
+            for sample in dotSamples.reversed() {
+                if coveredDot.isEmpty { break }
+                recoverDot(from: sample, width: w)
+            }
+            // An older band ending before the current dot cannot help a later
+            // forward splice. Keep the remaining bands for a small final drift.
+            let lower = base + dy + Int(fixedDot.minY)
+            dotSamples.removeAll { $0.origin + $0.end <= lower }
         }
         previous = frame
         signature = next
