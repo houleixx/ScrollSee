@@ -39,4 +39,8 @@ device=$(xcrun simctl list devices available -j | jq -er --arg major "$major" --
     first.udid')
 xcrun simctl list devices available | grep -F "$device"
 xcrun simctl bootstatus "$device" -b
-xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -only-testing:ScrollSeeUITests/TutorialTests/testDeletePreviewConfirmsAndRemovesRecent -only-testing:ScrollSeeUITests/TutorialTests/testEdgeSwipeClosesPresentedScreens -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+# Capture only the app's native navigation diagnostics when a UI test fails.
+if ! xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -only-testing:ScrollSeeUITests/TutorialTests/testDeletePreviewConfirmsAndRemovesRecent -only-testing:ScrollSeeUITests/TutorialTests/testEdgeSwipeClosesPresentedScreens -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test; then
+    xcrun simctl spawn "$device" log show --last 10m --style compact --predicate 'subsystem == "com.holly.ScrollSee" AND category == "NativePageBack"' || true
+    exit 1
+fi
