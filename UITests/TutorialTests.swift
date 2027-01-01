@@ -495,6 +495,7 @@ extension TutorialTests {
         XCTAssertTrue(island.isSelected)
         let watermark = app.buttons["watermarkTool"]
         XCTAssertTrue(watermark.waitForExistence(timeout: 5))
+        XCTAssertTrue(watermark.images["signature"].exists, "水印工具应使用签名图标")
         let save = app.buttons["saveTool"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         for tool in [app.buttons["裁剪"], app.buttons["遮挡"], app.buttons["标注"], frames, watermark] {
@@ -508,7 +509,11 @@ extension TutorialTests {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(toggle.isHittable)
         XCTAssertEqual(toggle.value as? String, "0")
-        toggle.tap()
+        // Tap the visible switch track rather than the nested accessibility wrapper's inferred hit point.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1"), object: toggle)], timeout: 5), .completed,
+                       "点击水印开关应真实开启水印")
         let field = app.textFields["watermarkText"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "开启水印后没有出现文字输入框：\(app.debugDescription)")
         XCTAssertEqual(toggle.value as? String, "1")
@@ -527,11 +532,42 @@ extension TutorialTests {
         XCTAssertTrue(clear.waitForExistence(timeout: 4))
         clear.tap()
         field.typeText("ScrollSee")
+        let finish = app.buttons["finishWatermark"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        for name in ["teal", "white", "black", "mint"] {
+            XCTAssertTrue(app.buttons["watermarkColor-" + name].isHittable, "输入水印文字时应保留颜色选项")
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["watermarkCustomColor"].firstMatch.isHittable)
         let editing = XCTAttachment(screenshot: app.screenshot())
         editing.name = "WatermarkEditing"
         editing.lifetime = .keepAlways
         add(editing)
-        app.buttons["finishWatermark"].tap()
+
+        let preview = app.scrollViews["longImagePreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(preview.isHittable)
+        preview.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        let dismissed = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed,
+                       "点击图片预览应结束水印输入")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: app.keyboards.firstMatch)], timeout: 5), .completed,
+                       "结束输入后系统键盘应关闭")
+        XCTAssertEqual(field.value as? String, "ScrollSee")
+
+        field.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        let white = app.buttons["watermarkColor-white"]
+        XCTAssertTrue(white.isHittable)
+        white.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed)
+        XCTAssertTrue(white.isSelected)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: app.keyboards.firstMatch)], timeout: 5), .completed,
+                       "结束输入后系统键盘应关闭")
+        teal.tap()
+
+        field.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        finish.tap()
         XCTAssertTrue(teal.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, "ScrollSee")
         let copyButton = app.buttons["复制"]
