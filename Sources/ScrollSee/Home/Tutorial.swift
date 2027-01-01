@@ -179,6 +179,9 @@ struct WebShareGuide: View {
                 .padding(22)
             }
             .background(Color.page)
+            // Attach to the visible sheet content, not its navigation container.
+            .edgeSwipeClose { dismiss() }
+            .accessibilityIdentifier("webShareGuideScroll")
             .navigationTitle(tr("网页分享教程"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -188,7 +191,6 @@ struct WebShareGuide: View {
             }
         }
         .tint(.flatAction)
-        .edgeSwipeClose { dismiss() }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
