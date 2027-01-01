@@ -509,7 +509,11 @@ extension TutorialTests {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(toggle.isHittable)
         XCTAssertEqual(toggle.value as? String, "0")
-        toggle.tap()
+        // Tap the visible switch track rather than the nested accessibility wrapper's inferred hit point.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1"), object: toggle)], timeout: 5), .completed,
+                       "点击水印开关应真实开启水印")
         let field = app.textFields["watermarkText"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "开启水印后没有出现文字输入框：\(app.debugDescription)")
         XCTAssertEqual(toggle.value as? String, "1")
