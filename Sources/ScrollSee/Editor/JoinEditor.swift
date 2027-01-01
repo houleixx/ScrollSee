@@ -80,6 +80,7 @@ struct JoinEditor: View {
             }
             .alert(tr("无法合成，请调整接缝后重试"), isPresented: $failed) { Button(tr("好")) {} }
         }.tint(.flatAction)
+        .edgeSwipeClose(enabled: !busy && !confirm && !failed) { dismiss() }
     }
 
     private func forSide(_ i: Int, first: Bool, scale: CGFloat) -> some View {
