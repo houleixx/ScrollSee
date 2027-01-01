@@ -495,6 +495,7 @@ extension TutorialTests {
         XCTAssertTrue(island.isSelected)
         let watermark = app.buttons["watermarkTool"]
         XCTAssertTrue(watermark.waitForExistence(timeout: 5))
+        XCTAssertTrue(watermark.images["signature"].exists, "水印工具应使用签名图标")
         let save = app.buttons["saveTool"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         for tool in [app.buttons["裁剪"], app.buttons["遮挡"], app.buttons["标注"], frames, watermark] {
@@ -545,7 +546,8 @@ extension TutorialTests {
         let dismissed = NSPredicate(format: "exists == false")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed,
                        "点击图片预览应结束水印输入")
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: app.keyboards.firstMatch)], timeout: 5), .completed,
+                       "结束输入后系统键盘应关闭")
         XCTAssertEqual(field.value as? String, "ScrollSee")
 
         field.tap()
@@ -555,7 +557,8 @@ extension TutorialTests {
         white.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed)
         XCTAssertTrue(white.isSelected)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: app.keyboards.firstMatch)], timeout: 5), .completed,
+                       "结束输入后系统键盘应关闭")
         teal.tap()
 
         field.tap()
