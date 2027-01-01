@@ -684,6 +684,14 @@ extension TutorialTests {
         XCTAssertTrue(red.waitForExistence(timeout: 5))
         red.tap()
         XCTAssertTrue(red.isSelected)
+        // Slowly drag a short distance, pause, and release. Native interactive
+        // pop must cancel rather than treating any right swipe as a close.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.38))
+            .press(forDuration: 0.05,
+                   thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.38)),
+                   withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(editorBar.waitForExistence(timeout: 5), "取消交互式返回后应保留长图预览")
+        XCTAssertTrue(red.isSelected, "取消交互式返回不应丢失编辑")
         edgeSwipe()
         closed(editorBar)
 

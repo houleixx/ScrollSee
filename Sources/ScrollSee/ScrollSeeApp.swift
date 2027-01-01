@@ -90,6 +90,157 @@ extension View {
     }
 }
 
+// Pushed pages share the NavigationStack's actual UIKit transition. Re-enable
+// its edge recognizer when SwiftUI hides the back button for custom close
+// actions. Never emulate a pop with an onEnded drag: UIKit tracks the finger
+// and decides whether to complete or cancel the transition.
+extension View {
+    @MainActor
+    func nativePageBack(enabled: Bool = true, prepare: @escaping () -> Bool = { true }) -> some View {
+        background {
+            NativePageBack(enabled: enabled, prepare: prepare)
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct NativePageBack: UIViewControllerRepresentable {
+    let enabled: Bool
+    let prepare: () -> Bool
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.enabled = enabled
+        controller.prepare = prepare
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.enabled = enabled
+        controller.prepare = prepare
+        controller.installWhenAttached()
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Void) {
+        controller.restore()
+    }
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        var enabled = true
+        var prepare: () -> Bool = { true }
+        private weak var navigation: UINavigationController?
+        private weak var page: UIViewController?
+        private weak var originalDelegate: (any UIGestureRecognizerDelegate)?
+        private var originalEnabled = false
+        private var originalContentEnabled: Bool?
+
+        override func loadView() {
+            view = UIView(frame: .zero)
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            if parent != nil { installWhenAttached() }
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            installWhenAttached()
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            restore()
+        }
+
+        func installWhenAttached() {
+            // SwiftUI can set navigation-bar and recognizer state in the same
+            // update pass. Install after that pass, only for the visible page.
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                self?.install()
+            }
+        }
+
+        private func install() {
+            guard isViewLoaded, view.window != nil,
+                  let nav = navigationController,
+                  let top = nav.topViewController,
+                  nav.viewControllers.count > 1,
+                  let edge = nav.interactivePopGestureRecognizer else { return }
+            // Verify that the bridge belongs to the visible navigation page.
+            var ancestor: UIViewController? = self
+            while let current = ancestor, current !== top {
+                ancestor = current.parent
+            }
+            guard ancestor === top else { return }
+
+            if edge.delegate !== self {
+                restore()
+                navigation = nav
+                page = top
+                // A child push can appear before the previous bridge's
+                // disappearance callback. Keep the system delegate, not a
+                // chain of temporary page delegates.
+                if let previous = edge.delegate as? Controller {
+                    originalDelegate = previous.originalDelegate
+                    originalEnabled = previous.originalEnabled
+                    originalContentEnabled = previous.originalContentEnabled
+                } else {
+                    originalDelegate = edge.delegate
+                    originalEnabled = edge.isEnabled
+                    if #available(iOS 26.0, *) {
+                        originalContentEnabled = nav.interactiveContentPopGestureRecognizer?.isEnabled
+                    }
+                }
+                edge.delegate = self
+            }
+            navigation = nav
+            page = top
+            if !edge.isEnabled { edge.isEnabled = true }
+            // iOS 26 also offers a full-content pop gesture; the editor and
+            // tutorial need center drags for image adjustments and paging.
+            if #available(iOS 26.0, *) {
+                nav.interactiveContentPopGestureRecognizer?.isEnabled = false
+            }
+        }
+
+        func restore() {
+            if let nav = navigation, let edge = nav.interactivePopGestureRecognizer,
+               edge.delegate === self {
+                edge.delegate = originalDelegate
+                edge.isEnabled = originalEnabled
+                if #available(iOS 26.0, *), let originalContentEnabled {
+                    nav.interactiveContentPopGestureRecognizer?.isEnabled = originalContentEnabled
+                }
+            }
+            navigation = nil
+            page = nil
+            originalDelegate = nil
+            originalContentEnabled = nil
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard enabled, let nav = navigation,
+                  nav.topViewController === page, nav.viewControllers.count > 1,
+                  nav.transitionCoordinator == nil, nav.presentedViewController == nil,
+                  page?.presentedViewController == nil else { return false }
+            return prepare()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            // Give the system screen-edge pan precedence over content pans;
+            // away from the edge the system recognizer fails immediately.
+            otherGestureRecognizer is UIPanGestureRecognizer
+        }
+    }
+}
+
 @main
 struct ScrollSee: App {
     @UIApplicationDelegateAdaptor(CaptureNotifications.self) private var notifications
