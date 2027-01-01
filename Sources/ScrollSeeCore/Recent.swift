@@ -10,13 +10,14 @@ struct Mark: Codable, Equatable, Sendable {
 
 struct Watermark: Codable, Equatable, Sendable {
     enum Ink: String, CaseIterable, Codable, Sendable {
-        case teal, white, black, mint
+        case teal, white, black, mint, red
         var title: String {
             switch self {
             case .teal: tr("深青绿（推荐）")
             case .white: tr("白色")
             case .black: tr("黑色")
             case .mint: tr("薄荷绿")
+            case .red: tr("红色")
             }
         }
     }
@@ -61,7 +62,7 @@ struct Watermark: Codable, Equatable, Sendable {
     }
 
     var needsLightOutline: Bool {
-        customColor?.needsLightOutline ?? (ink == .black || ink == .teal)
+        customColor?.needsLightOutline ?? (ink == .black || ink == .teal || ink == .red)
     }
 
     var position = Position.bottomRight

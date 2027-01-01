@@ -138,20 +138,42 @@ struct Home: View {
                     }
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
                 }
+                .edgeSwipeClose { pendingPhotos = [] }
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: chooseDirection)
         .tint(.flatAction)
         #if DEBUG && targetEnvironment(simulator)
         .task {
-            let fromRecents = ProcessInfo.processInfo.arguments.contains("-recentFixture")
-            guard fromRecents || ProcessInfo.processInfo.arguments.contains("-toolbarFixture") else { return }
-            let size = CGSize(width: 360, height: 1800)
-            let data = UIGraphicsImageRenderer(size: size).pngData { canvas in
-                UIColor.black.setFill()
-                canvas.fill(CGRect(origin: .zero, size: size))
+            let arguments = ProcessInfo.processInfo.arguments
+            let joinFixture = arguments.contains("-joinFixture")
+            let fromRecents = joinFixture || arguments.contains("-recentFixture")
+            guard fromRecents || arguments.contains("-toolbarFixture") else { return }
+            let source: Source
+            if joinFixture {
+                // Distinct synthetic frames exercise the horizontal seam editor.
+                let size = CGSize(width: 360, height: 780)
+                let images = [UIColor.red, UIColor.blue].map { ink in
+                    UIGraphicsImageRenderer(size: size).pngData { canvas in
+                        UIColor.white.setFill()
+                        canvas.fill(CGRect(origin: .zero, size: size))
+                        ink.setFill()
+                        for y in stride(from: 24, to: 740, by: 70) {
+                            canvas.fill(CGRect(x: 30, y: y, width: 300, height: 32))
+                        }
+                    }
+                }
+                source = .photos(images, direction: .horizontal)
+                if arguments.contains("-directionFixture") { pendingPhotos = images }
+            } else {
+                let size = CGSize(width: 360, height: 1800)
+                let data = UIGraphicsImageRenderer(size: size).pngData { canvas in
+                    UIColor.black.setFill()
+                    canvas.fill(CGRect(origin: .zero, size: size))
+                }
+                source = .webPage(data)
             }
-            if let item = try? await Recent.store(.webPage(data), in: FileManager.default.temporaryDirectory) {
+            if let item = try? await Recent.store(source, in: FileManager.default.temporaryDirectory) {
                 if fromRecents {
                     recent = [item]
                 } else {
@@ -191,7 +213,7 @@ struct Home: View {
             WebShareGuide()
         }
         .fullScreenCover(isPresented: $tutorial, onDismiss: refresh) {
-            Tutorial { tutorial = false }
+            Tutorial(allowsEdgeDismiss: true) { tutorial = false }
         }
         .fullScreenCover(isPresented: $showWeb, onDismiss: {
             sharedWebURL = nil
@@ -487,7 +509,7 @@ struct Home: View {
 
     private func refresh() {
         #if DEBUG && targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-recentFixture") {
+        if ProcessInfo.processInfo.arguments.contains("-recentFixture") || ProcessInfo.processInfo.arguments.contains("-joinFixture") {
             recent = recent.compactMap { try? Recent.read($0.id) }
             return
         }

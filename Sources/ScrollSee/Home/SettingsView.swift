@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
     @Binding var language: AppLanguage
     @Binding var appearance: AppAppearance
 
@@ -29,6 +30,9 @@ struct SettingsView: View {
         .navigationTitle(tr("设置"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        // The home screen hides its navigation bar; SwiftUI's native pop
+        // gesture can be unavailable when pushing this visible-bar page.
+        .edgeSwipeClose { dismiss() }
     }
 
     private func choice<Value: Equatable>(
