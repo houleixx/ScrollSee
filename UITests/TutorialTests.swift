@@ -527,11 +527,40 @@ extension TutorialTests {
         XCTAssertTrue(clear.waitForExistence(timeout: 4))
         clear.tap()
         field.typeText("ScrollSee")
+        let finish = app.buttons["finishWatermark"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        for name in ["teal", "white", "black", "mint"] {
+            XCTAssertTrue(app.buttons["watermarkColor-" + name].isHittable, "输入水印文字时应保留颜色选项")
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["watermarkCustomColor"].firstMatch.isHittable)
         let editing = XCTAttachment(screenshot: app.screenshot())
         editing.name = "WatermarkEditing"
         editing.lifetime = .keepAlways
         add(editing)
-        app.buttons["finishWatermark"].tap()
+
+        let preview = app.scrollViews["longImagePreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(preview.isHittable)
+        preview.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        let dismissed = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed,
+                       "点击图片预览应结束水印输入")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertEqual(field.value as? String, "ScrollSee")
+
+        field.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        let white = app.buttons["watermarkColor-white"]
+        XCTAssertTrue(white.isHittable)
+        white.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: dismissed, object: finish)], timeout: 5), .completed)
+        XCTAssertTrue(white.isSelected)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        teal.tap()
+
+        field.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        finish.tap()
         XCTAssertTrue(teal.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, "ScrollSee")
         let copyButton = app.buttons["复制"]
