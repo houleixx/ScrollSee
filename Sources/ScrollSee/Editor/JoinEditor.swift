@@ -144,16 +144,27 @@ private struct JoinSide: View {
                 )
                 .padding(10)
         }
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(coordinateSpace: .global)
-                .onChanged { drag in
-                    if origin == nil { origin = edge }
-                    let movement = vertical ? drag.translation.height : drag.translation.width
-                    move((origin ?? edge) - Int((movement / scale).rounded()))
-                }
-                .onEnded { _ in origin = nil }
-        )
+        // Leave the screen's leading edge available to the real UIKit
+        // navigation pan. A drag that starts on the seam image outside this
+        // small strip still adjusts the same edge, including moving into it.
+        .overlay {
+            GeometryReader { region in
+                let inset = min(region.size.width,
+                                max(0, 20 - region.frame(in: .global).minX))
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(coordinateSpace: .global)
+                            .onChanged { drag in
+                                if origin == nil { origin = edge }
+                                let movement = vertical ? drag.translation.height : drag.translation.width
+                                move((origin ?? edge) - Int((movement / scale).rounded()))
+                            }
+                            .onEnded { _ in origin = nil }
+                    )
+                    .padding(.leading, inset)
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(vertical ? (first ? tr("上图底边") : tr("下图顶边")) : (first ? tr("左图右边") : tr("右图左边")))
         .accessibilityValue(String(format: tr("%lld 像素"), edge))

@@ -257,6 +257,7 @@ private struct NativePageBack: UIViewControllerRepresentable {
         #if DEBUG
         private let popLog = Logger(subsystem: "com.holly.ScrollSee", category: "NativePageBack")
         private var lastInstallLog = ""
+        private let diagnosticID = String(UUID().uuidString.prefix(8))
         #endif
         private var pendingInstall: Task<Void, Never>?
         private var appearanceInstall: Task<Void, Never>?
@@ -345,7 +346,7 @@ private struct NativePageBack: UIViewControllerRepresentable {
             #if DEBUG
             guard lastInstallLog != message else { return }
             lastInstallLog = message
-            popLog.notice("\(message, privacy: .public)")
+            popLog.notice("[\(self.diagnosticID, privacy: .public)] \(message, privacy: .public)")
             #endif
         }
 
@@ -415,6 +416,7 @@ private struct NativePageBack: UIViewControllerRepresentable {
         private func restoreDelegate() {
             if let nav = navigation {
                 if let gesture = customEdge {
+                    traceInstall("Removing UIKit edge recognizer; depth=\(nav.viewControllers.count)")
                     gesture.view?.removeGestureRecognizer(gesture)
                     nav.interactivePopGestureRecognizer?.isEnabled = originalEnabled
                     if #available(iOS 26.0, *), let originalContentEnabled {
@@ -523,9 +525,14 @@ private struct NativePageBack: UIViewControllerRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            // Give the screen-edge pan precedence over competing content
-            // pans; away from the edge it cannot accept the touch.
-            otherGestureRecognizer is UIPanGestureRecognizer
+            // SwiftUI's DragGesture is not always backed by a public
+            // UIPanGestureRecognizer (notably in the nested seam editor).
+            // All recognizers on the navigation content must wait for the
+            // edge recognizer to fail. Off the edge it fails immediately.
+            guard gestureRecognizer === activePop,
+                  let navView = navigation?.viewIfLoaded,
+                  let otherView = otherGestureRecognizer.view else { return false }
+            return otherView === navView || otherView.isDescendant(of: navView)
         }
     }
 }
