@@ -252,6 +252,33 @@ extension TutorialTests {
     }
 
     @MainActor
+    func testDeletePreviewConfirmsAndRemovesRecent() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tutorialCompleted", "YES", "-recentFixture", "-appAppearance", "dark",
+                               "-notificationStatusForUITests", "authorized"]
+        launchInChinese(app)
+        let row = app.buttons["recentCapture"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        if !row.isHittable { app.swipeUp() }
+        row.tap()
+        let delete = app.buttons["deletePreview"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["frameTool"].waitForExistence(timeout: 15))
+        delete.tap()
+        let alert = app.alerts["删除这张截图？"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["取消"].tap()
+        XCTAssertTrue(delete.isHittable)
+        delete.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["删除"].tap()
+        XCTAssertTrue(app.buttons["settings"].waitForExistence(timeout: 10))
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 10), .completed)
+    }
+
+    @MainActor
     func testCropHandles() {
         continueAfterFailure = false
         let app = XCUIApplication()

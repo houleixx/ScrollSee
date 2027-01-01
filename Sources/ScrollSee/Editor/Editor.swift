@@ -47,6 +47,8 @@ struct Editor: View {
     @Environment(\.isSceneCaptured) private var screenCaptured
     @State private var item: Recent
     @State private var saving = false
+    @State private var confirmDelete = false
+    @State private var deleted = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @State private var cleanup = Cleanup()
@@ -135,6 +137,7 @@ struct Editor: View {
     }
 
     @discardableResult private func persist() -> Bool {
+        guard !deleted else { return true }
         item.state.edits = edits
         item.state.redo = redo
         if let result {
@@ -244,9 +247,9 @@ struct Editor: View {
                         .tint(Color.dismissInk)
                         .disabled(saving)
                 }
-                if let result {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        HStack(spacing: 0) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 0) {
+                        if let result {
                             if zoom > 1 && tool != .crop {
                                 previewAction(tr("适宽"), symbol: "arrow.left.and.right") { zoom = 1 }
                             }
@@ -264,8 +267,11 @@ struct Editor: View {
                             previewAction(tr("分享"), symbol: "square.and.arrow.up") { prepareShare(result) }
                                 .disabled(working)
                         }
-                        .buttonStyle(.plain)
+                        previewAction(tr("删除"), symbol: "trash") { confirmDelete = true }
+                            .accessibilityIdentifier("deletePreview")
+                            .disabled(working || saving || deleted)
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -282,7 +288,7 @@ struct Editor: View {
             guard newRecording, loaded != nil, phase == .active, !reminderShown else { return }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             guard !Task.isCancelled, settings.authorizationStatus == .denied,
-                  message == nil, shareCleanupURL == nil, !saving, tool == nil else { return }
+                  message == nil, shareCleanupURL == nil, !saving, !confirmDelete, !deleted, tool == nil else { return }
             reminderShown = true
             showReminder = true
         }
@@ -334,6 +340,21 @@ struct Editor: View {
             shareCleanupURL = nil
         }) { file in
             ShareSheet(file: file.url)
+        }
+        .alert(tr("删除这张截图？"), isPresented: $confirmDelete) {
+            Button(tr("删除"), role: .destructive) {
+                guard !working, !saving, !deleted else { return }
+                do {
+                    try item.delete()
+                    deleted = true
+                    dismiss()
+                } catch {
+                    message = error.localizedDescription
+                }
+            }
+            Button(tr("取消"), role: .cancel) {}
+        } message: {
+            Text(tr("本机素材和编辑记录将永久删除。相册里的原图、视频和已保存图片不受影响。"))
         }
         .alert(
             message ?? "", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })

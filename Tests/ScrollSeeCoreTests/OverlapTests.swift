@@ -171,3 +171,32 @@ func shortPhotoOverlap(shift: Int) throws {
     #expect(mask.contains(CGPoint(x: cx, y: cy)))
     #expect(mask.contains(CGPoint(x: cx, y: cy + 13)))
 }
+
+@Test(arguments: [false, true])
+func recoverDotFromUncommittedOrReverseFrame(reverse: Bool) throws {
+    let rect = CGRect(x: 355, y: 520, width: 35, height: 60)
+    let offsets = reverse ? [0, 135, 75] : [0, 55, 135]
+    let input = try PhotoStrip(offsets.map { try page($0) }, direction: .horizontal,
+                               cleanup: Cleanup(bar: false, dot: false))
+    let originals = try input.images.map { try Frame($0) }
+    var stitch = Stitcher(Cleanup(bar: false), fixedDot: rect)
+    for var frame in originals {
+        for y in 520..<580 {
+            for x in 355..<390 { frame.pixels[y * frame.width + x] = 0x00bebebe }
+        }
+        try stitch.append(frame, minimumShift: 800 / 7)
+    }
+    let result = try Frame(stitch.image())
+    try #require(result.height == 935)
+    #expect(stitch.matches == 1)
+    #expect(stitch.skipped == 0)
+    let final = originals[reverse ? 1 : 2]
+    // A 135-row splice alone cannot recover the bottom of this mask: the
+    // corresponding source lies in the excluded footer. The intermediate or
+    // reverse frame supplies real, unmasked pixels at that position.
+    for y in 520..<580 {
+        for x in 355..<390 {
+            #expect(result.gray(x, y + 135) == final.gray(x, y))
+        }
+    }
+}

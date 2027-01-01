@@ -39,4 +39,4 @@ device=$(xcrun simctl list devices available -j | jq -er --arg major "$major" --
     first.udid')
 xcrun simctl list devices available | grep -F "$device"
 xcrun simctl bootstatus "$device" -b
-xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+xcodebuild -project ScrollSee.xcodeproj -scheme ScrollSee -destination "platform=iOS Simulator,id=$device" -derivedDataPath /tmp/scrollsee-validation -resultBundlePath "$RUNNER_TEMP/scrollsee-ui.xcresult" -only-testing:ScrollSeeUITests/TutorialTests/testWebCaptureAndFrames -only-testing:ScrollSeeUITests/TutorialTests/testAppearanceSwitchPersists -only-testing:ScrollSeeUITests/TutorialTests/testDeletePreviewConfirmsAndRemovesRecent -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
